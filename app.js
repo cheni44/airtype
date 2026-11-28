@@ -1,7 +1,9 @@
-import {loadModel} from './hand-model.mjs?v=20261128-4';
-import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261128-4';
+import {loadModel} from './hand-model.mjs?v=20261128-5';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261128-5';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261128-4';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261128-5';
+
+import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261128-5';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -15,11 +17,13 @@ const maximumExamples = 6;
 const emptyHand = Array(vectorSize / 2).fill(0);
 const emptyPose = Array(poseSize / 2).fill(0);
 const records = readRecords();
-let mode = defaultTarget() === alphabet.length ? 'use' : 'train';
+let scheme = new URLSearchParams(location.search).get('scheme') === 'qwert' ? 'qwert' : 'custom';
+let mode = scheme === 'qwert' ? 'train' : defaultTarget() === alphabet.length ? 'use' : 'train';
 let trainingTarget = -1, lastCaptureIndex = records.length - 1;
 let model, stream, cameraAttempt, frame, previousFrame;
 let tracking, handMask = 0, messageUntil = 0;
 let peakMotions = [], peakPose = null, recordedPose;
+let selector, tapGroup, drillIndex = 0;
 
 function finiteVector(value, size) {
   return Array.isArray(value) && value.length === size && value.every(Number.isFinite);
@@ -95,8 +99,17 @@ function announce(value) {
 }
 
 function updateControls() {
-  $('training').hidden = mode !== 'train';
+  const experimental = scheme === 'qwert';
+  $('scheme').value = scheme;
+  $('training').hidden = mode !== 'train' || experimental;
+  $('qwertTraining').hidden = mode !== 'train' || !experimental;
+  $('qwertLegend').hidden = !experimental;
+  $('qwertLegend').closest('.camera').classList.toggle('qwert', experimental);
   $('use').hidden = mode !== 'use';
+  setText('drillProgress', `練習 ${drillIndex} / ${drill.length}`);
+  setText('drillLetter', drill[drillIndex] ?? '✓');
+  setText('drillHint', drill[drillIndex] ? '右手選組，左手在空中點一下再回位。'
+    : '練習完成。可以切到「使用」試打。');
   $('trainMode').setAttribute('aria-pressed', String(mode === 'train'));
   $('useMode').setAttribute('aria-pressed', String(mode === 'use'));
   $('cameraButton').textContent = stream || cameraAttempt ? '關閉相機' : '啟動相機';
@@ -126,6 +139,9 @@ function resetTracking() {
   peakMotions = [];
   peakPose = null;
   recordedPose = undefined;
+  selector = undefined;
+  tapGroup = null;
+  showRightGroup(null);
   messageUntil = 0;
 }
 
@@ -134,7 +150,7 @@ function chooseMode(next) {
   mode = next;
   resetTracking();
   updateControls();
-  status(next === 'use' && !records.length ? '先在「訓練」記錄至少一個字母。'
+  status(next === 'use' && scheme === 'custom' && !records.length ? '先在「訓練」記錄至少一個字母。'
     : !stream ? '啟動相機即可開始。' : '讓手入鏡並回到自然姿勢。');
 }
 
@@ -353,13 +369,79 @@ function detectGesture(landmarks, time, aspect) {
   return tracking.peak ? peakMotions : [];
 }
 
+function showRightGroup(group) {
+  const selection = group ? (group.id === 'qwer' ? 'QWER · 小指' : 'T · 無名指')
+    : stream ? '未選組' : '等待相機';
+  setText('rightGroup', `右手選組 · ${selection}`);
+  $('qwerRow').classList.toggle('selected', group?.id === 'qwer');
+  $('tRow').classList.toggle('selected', group?.id === 't');
+}
+
+function outputQwert(letter) {
+  if (mode === 'use') {
+    append(letter.toLowerCase());
+    showGesture(`輸入 ${letter}`, peakMotions);
+    announce(`輸入 ${letter}。`);
+  } else if (drill[drillIndex] === letter) {
+    drillIndex++;
+    updateControls();
+    showGesture(`練習 ${letter}`, peakMotions);
+    announce(drillIndex === drill.length ? 'QWERT 練習完成。' : `正確，下一個是 ${drill[drillIndex]}。`);
+  } else if (drill[drillIndex]) {
+    showGesture(`辨識 ${letter}`, peakMotions);
+    announce(`辨識到 ${letter}，請再試 ${drill[drillIndex]}。`);
+  }
+}
+
+function detectQwert(hands, time, aspect) {
+  const [left, right] = hands;
+  const leftPose = left && palmCoordinates(left, aspect);
+  if (!right || !leftPose) {
+    tracking = undefined;
+    selector = undefined;
+    tapGroup = null;
+    peakMotions = [];
+    if (time >= messageUntil) status('請讓左手在預覽左側、右手在右側，露出手掌與指節。');
+    return [];
+  }
+
+  selector = settleRightGroup(selector, chooseRightGroup(right, aspect), time);
+  const selected = selector.ready ? selector.group : null;
+  if (!selected || tapGroup?.id !== selected.id) tapGroup = null;
+
+  const previousPeak = tracking?.peak;
+  const detection = trackGesture(tracking, leftPose, time);
+  tracking = detection.state;
+  if (tracking.peak && tracking.peak !== previousPeak) {
+    if (!previousPeak) tapGroup = selected;
+    peakMotions = describeGesture(tracking.peak.concat(emptyHand), hands, aspect);
+  }
+  if (time >= messageUntil) {
+    status(selected ? '維持右手姿勢，用左手指點一下再回位。'
+      : '右拇指靠近小指或無名指中節，等對照亮起。');
+  }
+  if (detection.gesture) {
+    const letter = leftKey(detection.gesture, tapGroup);
+    if (letter) outputQwert(letter);
+    else if (tapGroup) announce('左手動作不夠明確，請用對應手指再點一次。');
+    tapGroup = null;
+    peakMotions = [];
+  }
+  return tracking.peak ? peakMotions : [];
+}
+
 function process(result, time) {
-  const hands = handSlots(result);
-  const motions = detectGesture(hands, time, preview.width / preview.height);
+  const experimental = scheme === 'qwert';
+  // The mirrored preview gives the user a consistent left/right position in this trial.
+  const hands = experimental ? result.landmarks.slice().sort((a, b) => b[0].x - a[0].x) : handSlots(result);
+  const aspect = preview.width / preview.height;
+  const motions = experimental ? detectQwert(hands, time, aspect) : detectGesture(hands, time, aspect);
+  const group = experimental && selector?.ready ? selector.group : null;
   drawHands(result.landmarks);
   renderMediaPipe(hands, motions);
+  if (experimental) showRightGroup(group);
   const highlighted = motions.length ? motions : time < recordedPose?.until ? recordedPose.motions : [];
-  drawLandmarks(context, hands, preview.width, preview.height, highlighted);
+  drawLandmarks(context, hands, preview.width, preview.height, highlighted, group?.keys, group);
 }
 
 function loop(time) {
@@ -391,6 +473,18 @@ function append(value) {
 }
 
 $('cameraButton').onclick = () => (stream || cameraAttempt ? stop() : start());
+$('scheme').onchange = event => {
+  scheme = event.target.value;
+  resetTracking();
+  updateControls();
+  status(stream ? '讓雙手入鏡並回到自然姿勢。' : '啟動相機即可開始。');
+};
+$('restartDrill').onclick = () => {
+  drillIndex = 0;
+  resetTracking();
+  updateControls();
+  status(stream ? '右手先選組，再用左手輸入。' : '啟動相機即可開始。');
+};
 $('trainMode').onclick = () => chooseMode('train');
 $('useMode').onclick = () => chooseMode('use');
 $('trainingTarget').onchange = event => {
@@ -434,5 +528,5 @@ window.addEventListener('pagehide', () => {
   if (stream || cameraAttempt) stop();
 });
 updateControls();
-for (const id of ['trainMode', 'useMode', 'cameraButton']) $(id).disabled = false;
+for (const id of ['trainMode', 'useMode', 'cameraButton', 'scheme']) $(id).disabled = false;
 status('啟動相機即可開始。');

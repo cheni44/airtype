@@ -5,13 +5,17 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#eef3f0">
   <title>AirType · 手勢輸入</title>
-  <link rel="stylesheet" href="./style.css?v=20261128-4">
+  <link rel="stylesheet" href="./style.css?v=20261128-5">
 </head>
 <body>
   <main class="app">
     <header class="topbar">
       <h1>AirType</h1>
       <div class="modes" role="group" aria-label="輸入模式">
+        <select id="scheme" aria-label="手勢輸入方式" disabled>
+          <option value="custom">自訂手勢</option>
+          <option value="qwert">QWERT 試驗</option>
+        </select>
         <button id="trainMode" aria-pressed="true" disabled>訓練</button>
         <button id="useMode" aria-pressed="false" disabled>使用</button>
       </div>
@@ -27,6 +31,17 @@
         <div class="hand-info">
           <p id="trackingInfo">MediaPipe · 等待相機</p>
           <p id="gestureInfo" hidden></p>
+        </div>
+        <div id="qwertLegend" class="qwert-legend" hidden>
+          <p id="rightGroup">右手選組 · 等待相機</p>
+          <div id="qwerRow" class="qwert-row">
+            <span>右拇指 → 小指中節</span>
+            <span class="qwert-keys"><b>Q</b> 小指　<b>W</b> 無名指　<b>E</b> 中指　<b>R</b> 食指</span>
+          </div>
+          <div id="tRow" class="qwert-row">
+            <span>右拇指 → 無名指中節</span>
+            <span class="qwert-keys"><b>T</b> 食指</span>
+          </div>
         </div>
         <button id="cameraButton" disabled>啟動相機</button>
       </section>
@@ -46,6 +61,15 @@
         </div>
       </section>
 
+      <section class="card training" id="qwertTraining" aria-label="QWERT 訓練" hidden>
+        <p id="drillProgress" class="training-details">練習 0 / 7</p>
+        <div class="prompt">
+          <strong id="drillLetter" lang="en" aria-live="polite">R</strong>
+          <p id="drillHint">依畫面對照選組，再點一下對應手指。</p>
+        </div>
+        <button id="restartDrill">重新練習</button>
+      </section>
+
       <section class="card output" id="use" aria-label="使用" hidden>
         <label for="text">輸入文字</label>
         <textarea id="text" spellcheck="false" autocapitalize="off" placeholder="已訓練的手勢會在這裡輸出文字。"></textarea>
@@ -58,7 +82,7 @@
     </div>
     <div class="feedback">
       <p role="status" id="status">正在載入 AirType…</p>
-      <a id="reload" href="./?v=20261128-4" hidden>重新載入新版</a>
+      <a id="reload" href="./?v=20261128-5" hidden>重新載入新版</a>
     </div>
     <noscript>請在瀏覽器啟用 JavaScript 後重新載入。</noscript>
   </main>
@@ -71,7 +95,7 @@
       reload.hidden = false;
     };
     const timer = setTimeout(showLoadError, 8000);
-    import('./app.js?v=20261128-4').then(() => {
+    import('./app.js?v=20261128-5').then(() => {
       clearTimeout(timer);
       reload.hidden = true;
     }).catch(error => {

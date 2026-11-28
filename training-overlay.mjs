@@ -37,7 +37,7 @@ export function describeGesture(vector, hands, aspect) {
     }));
 }
 
-export function drawLandmarks(context, hands, width, height, motions) {
+export function drawLandmarks(context, hands, width, height, motions, keys = {}, selector = null) {
   const radius = Math.max(2, width / 260);
   hands.forEach((points, hand) => {
     if (!points) return;
@@ -87,6 +87,27 @@ export function drawLandmarks(context, hands, width, height, motions) {
         const baseline = Math.max(15, y(point) - 6);
         context.strokeText(String(index), left, baseline);
         context.fillText(String(index), left, baseline);
+      }
+    }
+    if (hand === 0) {
+      for (const [finger, label] of Object.entries(keys)) {
+        const point = points[fingers[finger].base + 3];
+        const left = Math.max(3, Math.min(width - width / 23, x(point) - width / 80));
+        const baseline = Math.max(19, y(point) - width / 44);
+        context.strokeText(label, left, baseline);
+        context.fillText(label, left, baseline);
+      }
+    } else if (selector) {
+      const thumb = points[4], joint = points[selector.joint];
+      context.strokeStyle = '#ffcf6e';
+      context.lineWidth = radius * 1.5;
+      context.beginPath();
+      line([4, selector.joint]);
+      context.stroke();
+      for (const point of [thumb, joint]) {
+        context.beginPath();
+        context.arc(x(point), y(point), radius * 1.7, 0, Math.PI * 2);
+        context.stroke();
       }
     }
     context.restore();

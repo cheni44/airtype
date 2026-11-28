@@ -25,7 +25,8 @@ body, h1, p { margin: 0; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 h1 { font-size: clamp(22px, 5vw, 30px); letter-spacing: -.04em; }
 .modes, .edit { display: flex; gap: 5px; }
-.modes button { min-width: 64px; }
+.modes button { min-width: 55px; }
+#scheme { width: 114px; }
 .workspace { display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px; min-height: 0; }
 .card {
   display: grid;
@@ -39,6 +40,7 @@ h1 { font-size: clamp(22px, 5vw, 30px); letter-spacing: -.04em; }
 }
 
 .camera { grid-template-rows: minmax(0, 1fr) auto auto; }
+.camera.qwert { grid-template-rows: minmax(0, 1fr) auto auto auto; }
 .stage {
   position: relative;
   display: grid;
@@ -62,6 +64,12 @@ h1 { font-size: clamp(22px, 5vw, 30px); letter-spacing: -.04em; }
 .training, .output { grid-template-rows: auto minmax(0, 1fr) auto; }
 .training-details, .hand-info, .output > label { font-size: 13px; color: var(--muted); }
 #gestureInfo { color: var(--green); overflow-wrap: anywhere; }
+.qwert-legend { display: grid; gap: 3px; font-size: 12px; }
+#rightGroup { font-weight: 700; color: var(--green); }
+.qwert-row { display: flex; flex-wrap: wrap; gap: 2px 7px; padding: 3px 6px; border-radius: 6px; background: #f2f6f4; }
+.qwert-row.selected { color: #fff; background: var(--green); }
+.qwert-keys b { font: 700 13px ui-monospace, monospace; }
+
 .prompt {
   display: grid;
   align-content: center;
@@ -114,6 +122,13 @@ textarea {
 @media (max-height: 470px) and (orientation: landscape) {
   .app { height: 100vh; height: 100dvh; min-height: 245px; gap: 5px; }
   .card { gap: 4px; padding: 5px; }
-  .training-details, .hand-info { font-size: 11px; line-height: 1.32; }
+  .training-details, .hand-info, .qwert-legend { font-size: 11px; line-height: 1.32; }
+  .qwert-legend { gap: 2px; }
+  .qwert-row { padding-block: 1px; }
   button, select { min-height: 31px; padding: 4px 6px; }
+}
+
+@media (max-width: 380px) {
+  #scheme { width: 94px; font-size: 12px; padding-inline: 4px; }
+  .modes button { min-width: 45px; padding-inline: 5px; }
 }
