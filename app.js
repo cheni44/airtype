@@ -1,5 +1,7 @@
-import {loadModel} from './hand-model.mjs?v=20261128-2';
-import {alphabet, matchGesture, palmCoordinates, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261128-2';
+import {loadModel} from './hand-model.mjs?v=20261128-3';
+import {alphabet, matchGesture, palmCoordinates, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261128-3';
+
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261128-3';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -12,6 +14,7 @@ const samples = readSamples();
 let mode = samples.length === alphabet.length ? 'use' : 'train';
 let model, stream, cameraAttempt, frame, previousFrame;
 let tracking, handMask = 0, messageUntil = 0;
+let peakMotions = [], recordedPose;
 
 function readSamples() {
   try {
@@ -68,6 +71,7 @@ function updateControls() {
 function resetTracking() {
   tracking = undefined;
   handMask = 0;
+  peakMotions = [];
   messageUntil = 0;
 }
 
@@ -90,6 +94,7 @@ function stop(message = '相機已關閉。') {
   context.clearRect(0, 0, preview.width, preview.height);
   $('placeholder').hidden = false;
   setText('placeholder', '相機預覽');
+  renderTrainingInfo([], []);
   resetTracking();
   status(message);
   updateControls();
@@ -189,7 +194,18 @@ function drawHands(hands) {
   context.restore();
 }
 
-function useGesture(gesture) {
+function renderTrainingInfo(hands, motions) {
+  const count = hands.filter(Boolean).length;
+  setText('trackingInfo', `MediaPipe · ${count} 隻手 · ${count * 21} 個關節點`);
+  const latest = motions.length ? {label: '偵測中', motions} : recordedPose;
+  $('gestureInfo').hidden = !latest?.motions.length;
+  if (!latest?.motions.length) return;
+  const descriptions = latest.motions.map(({name, tip, angleName, joint, angle}) =>
+    angle === null ? `${name} #${tip}` : `${name} #${tip} · ${angleName} #${joint} ${angle}°`);
+  setText('gestureInfo', `${latest.label} · ${descriptions.join(' ／ ')}`);
+}
+
+function useGesture(gesture, motions) {
   const match = matchGesture(gesture, samples);
   if (mode === 'train') {
     if (match.distance < .23) {
@@ -198,6 +214,7 @@ function useGesture(gesture) {
     }
     samples.push(gesture);
     const saved = saveSamples();
+    recordedPose = {label: `已錄 ${alphabet[samples.length - 1]}`, motions, until: performance.now() + 1300};
     updateControls();
     announce(saved ? `已錄下 ${alphabet[samples.length - 1]}。` : '已錄下手勢，但此瀏覽器無法儲存，重新整理後會遺失。');
     return;
@@ -210,30 +227,52 @@ function useGesture(gesture) {
   announce(`輸入 ${alphabet[match.index]}。`);
 }
 
-function process(result, time) {
-  drawHands(result.landmarks);
+function detectGesture(landmarks, time, aspect) {
   if ((mode === 'train' && samples.length === alphabet.length) || (mode === 'use' && !samples.length)) {
     if (time >= messageUntil) {
       status(mode === 'train' ? '訓練完成。切換到「使用」開始輸入。' : '先在「訓練」記錄至少一個字母。');
     }
-    return;
+    return [];
   }
 
-  const hands = handSlots(result).map(hand => hand && palmCoordinates(hand, preview.width / preview.height));
+  const hands = landmarks.map(hand => hand && palmCoordinates(hand, aspect));
   const mask = hands.reduce((bits, hand, index) => bits | (hand ? 1 << index : 0), 0);
-  if (mask !== handMask) tracking = undefined;
+  if (mask !== handMask) {
+    tracking = undefined;
+    peakMotions = [];
+  }
   handMask = mask;
   if (!mask) {
     if (time >= messageUntil) status('請讓手掌與手指清楚入鏡。');
-    return;
+    return [];
   }
 
+  const previousPeak = tracking?.peak;
   const detection = trackGesture(tracking, hands.flatMap(hand => hand ?? emptyHand), time);
   tracking = detection.state;
   if (time >= messageUntil) {
     status(time >= tracking.ready ? '可以開始做手勢。' : '手指先維持自然姿勢。');
   }
-  if (detection.gesture) useGesture(detection.gesture);
+  if (mode === 'train' && tracking.peak && tracking.peak !== previousPeak) {
+    peakMotions = describeGesture(tracking.peak, landmarks, aspect);
+  }
+
+  if (detection.gesture) {
+    useGesture(detection.gesture, peakMotions);
+    peakMotions = [];
+  }
+  return tracking.peak ? peakMotions : [];
+}
+
+function process(result, time) {
+  const hands = handSlots(result);
+  const motions = detectGesture(hands, time, preview.width / preview.height);
+  drawHands(result.landmarks);
+  if (mode !== 'train') return;
+
+  renderTrainingInfo(hands, motions);
+  const highlighted = motions.length ? motions : time < recordedPose?.until ? recordedPose.motions : [];
+  drawLandmarks(context, hands, preview.width, preview.height, highlighted);
 }
 
 function loop(time) {
@@ -269,6 +308,8 @@ $('trainMode').onclick = () => chooseMode('train');
 $('useMode').onclick = () => chooseMode('use');
 $('undoTraining').onclick = () => {
   samples.pop();
+  recordedPose = undefined;
+  renderTrainingInfo([], []);
   const saved = saveSamples();
   resetTracking();
   updateControls();
