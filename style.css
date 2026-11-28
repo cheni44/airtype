@@ -147,7 +147,10 @@ li + li { margin-top: 4px; }
   .app { gap: 5px; }
   .card { gap: 4px; padding: 6px; }
   .controls button, .topbar button { min-height: 31px; padding-block: 4px; }
+  .controls button { padding-inline: 3px; font-size: 12px; }
+  .training-key { min-height: 34px; }
+  textarea { padding: 5px; line-height: 1.3; }
 }
-@media (max-width: 670px) and (orientation: landscape) {
+@media (max-width: 570px) and (orientation: landscape) {
   .camera-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
