@@ -1,29 +1,54 @@
-import {loadModel} from './hand-model.mjs?v=20261128-3';
-import {alphabet, matchGesture, palmCoordinates, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261128-3';
+import {loadModel} from './hand-model.mjs?v=20261128-4';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261128-4';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261128-3';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261128-4';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
 const preview = $('preview');
 const context = preview.getContext('2d');
 const text = $('text');
-const storageKey = 'airtype-gesture-samples-v1';
+const storageKey = 'airtype-gesture-samples-v2';
+const legacyStorageKey = 'airtype-gesture-samples-v1';
+const requiredExamples = 3;
+const maximumExamples = 6;
 const emptyHand = Array(vectorSize / 2).fill(0);
-const samples = readSamples();
-let mode = samples.length === alphabet.length ? 'use' : 'train';
+const emptyPose = Array(poseSize / 2).fill(0);
+const records = readRecords();
+let mode = defaultTarget() === alphabet.length ? 'use' : 'train';
+let trainingTarget = -1, lastCaptureIndex = records.length - 1;
 let model, stream, cameraAttempt, frame, previousFrame;
 let tracking, handMask = 0, messageUntil = 0;
-let peakMotions = [], recordedPose;
+let peakMotions = [], peakPose = null, recordedPose;
 
-function readSamples() {
+function finiteVector(value, size) {
+  return Array.isArray(value) && value.length === size && value.every(Number.isFinite);
+}
+
+function validMotion(motion) {
+  return finiteVector(motion, vectorSize) && Math.abs(Math.hypot(...motion) - 1) <= .01;
+}
+
+function readRecords() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(parsed)) {
-      const firstInvalid = parsed.findIndex(sample => !Array.isArray(sample) ||
-        sample.length !== vectorSize || !sample.every(Number.isFinite) ||
-        Math.abs(Math.hypot(...sample) - 1) > .01);
-      return parsed.slice(0, firstInvalid < 0 ? alphabet.length : Math.min(alphabet.length, firstInvalid));
+    const stored = JSON.parse(localStorage.getItem(storageKey));
+    if (Array.isArray(stored)) {
+      const restored = [];
+      for (const record of stored.slice(0, alphabet.length)) {
+        if (!Array.isArray(record?.examples)) break;
+        const examples = record.examples.filter(example => validMotion(example?.motion) &&
+          (example.pose === null || finiteVector(example.pose, poseSize))).slice(0, maximumExamples);
+        if (!examples.length) break;
+        restored.push({examples});
+      }
+      return restored;
+    }
+
+    const legacy = JSON.parse(localStorage.getItem(legacyStorageKey));
+    if (Array.isArray(legacy)) {
+      const firstInvalid = legacy.findIndex(sample => !validMotion(sample));
+      return legacy.slice(0, firstInvalid < 0 ? alphabet.length : Math.min(alphabet.length, firstInvalid))
+        .map(motion => ({examples: [{motion, pose: null}]}));
     }
   } catch {
     // The current session can train when storage is unavailable.
@@ -31,13 +56,28 @@ function readSamples() {
   return [];
 }
 
-function saveSamples() {
+function saveRecords() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(samples));
+    localStorage.setItem(storageKey, JSON.stringify(records));
     return true;
   } catch {
     return false;
   }
+}
+
+function defaultTarget() {
+  const incomplete = records.findIndex(({examples}) =>
+    examples.length < requiredExamples && examples.every(example => example.pose !== null));
+  return incomplete < 0 ? records.length : incomplete;
+}
+
+function currentTarget() {
+  return trainingTarget < 0 ? defaultTarget() : trainingTarget;
+}
+
+function canUndo() {
+  const record = records[lastCaptureIndex];
+  return Boolean(record && (record.examples.length > 1 || lastCaptureIndex === records.length - 1));
 }
 
 function setText(id, value) {
@@ -60,18 +100,32 @@ function updateControls() {
   $('trainMode').setAttribute('aria-pressed', String(mode === 'train'));
   $('useMode').setAttribute('aria-pressed', String(mode === 'use'));
   $('cameraButton').textContent = stream || cameraAttempt ? '關閉相機' : '啟動相機';
-  $('undoTraining').disabled = samples.length === 0;
-  setText('progress', `已訓練 ${samples.length} / ${alphabet.length}`);
-  setText('letter', alphabet[samples.length] ?? '✓');
-  setText('instruction', alphabet[samples.length]
-    ? '為這個字母做一次短促的手指動作，再回到自然姿勢。'
-    : 'A–Z 已錄完。切換到「使用」即可輸入。');
+  const select = $('trainingTarget');
+  select.hidden = records.length === 0;
+  while (select.options.length > records.length + 1) select.remove(select.options.length - 1);
+  for (let i = select.options.length - 1; i < records.length; i++) {
+    select.add(new Option(`補錄 ${alphabet[i]}`, String(i)));
+  }
+  select.value = trainingTarget < 0 ? '' : String(trainingTarget);
+
+  const target = currentTarget();
+  const count = records[target]?.examples.length ?? 0;
+  const limit = trainingTarget < 0 ? requiredExamples : maximumExamples;
+  $('undoTraining').disabled = !canUndo();
+  setText('progress', `已訓練 ${records.length} / ${alphabet.length}`);
+  setText('letter', alphabet[target] ?? '✓');
+  setText('sampleCount', alphabet[target] ? `樣本 ${count} / ${limit}` : '');
+  setText('instruction', !alphabet[target] ? 'A–Z 已錄完。切換到「使用」即可輸入。'
+    : count >= limit ? '樣本已錄滿，可以選其他字母。'
+      : '做同一個手勢，每次回到自然姿勢。');
 }
 
 function resetTracking() {
   tracking = undefined;
   handMask = 0;
   peakMotions = [];
+  peakPose = null;
+  recordedPose = undefined;
   messageUntil = 0;
 }
 
@@ -80,7 +134,7 @@ function chooseMode(next) {
   mode = next;
   resetTracking();
   updateControls();
-  status(next === 'use' && !samples.length ? '先在「訓練」記錄至少一個字母。'
+  status(next === 'use' && !records.length ? '先在「訓練」記錄至少一個字母。'
     : !stream ? '啟動相機即可開始。' : '讓手入鏡並回到自然姿勢。');
 }
 
@@ -94,7 +148,7 @@ function stop(message = '相機已關閉。') {
   context.clearRect(0, 0, preview.width, preview.height);
   $('placeholder').hidden = false;
   setText('placeholder', '相機預覽');
-  renderTrainingInfo([], []);
+  renderMediaPipe([], []);
   resetTracking();
   status(message);
   updateControls();
@@ -194,7 +248,7 @@ function drawHands(hands) {
   context.restore();
 }
 
-function renderTrainingInfo(hands, motions) {
+function renderMediaPipe(hands, motions) {
   const count = hands.filter(Boolean).length;
   setText('trackingInfo', `MediaPipe · ${count} 隻手 · ${count * 21} 個關節點`);
   const latest = motions.length ? {label: '偵測中', motions} : recordedPose;
@@ -205,32 +259,63 @@ function renderTrainingInfo(hands, motions) {
   setText('gestureInfo', `${latest.label} · ${descriptions.join(' ／ ')}`);
 }
 
-function useGesture(gesture, motions) {
-  const match = matchGesture(gesture, samples);
+function showGesture(label, motions) {
+  recordedPose = {label, motions, until: performance.now() + 1300};
+}
+
+function recordGesture(example, motions) {
+  const target = currentTarget();
+  const letter = alphabet[target];
+  const examples = records[target]?.examples ?? [];
+  const sameLetterDistance = Math.min(...examples.map(sample => gestureDistance(example, sample)));
+  const other = matchGesture(example, records, target);
+  if (other.distance < .25 && other.distance < sameLetterDistance + .09) {
+    showGesture(`未錄 ${letter}`, motions);
+    announce(`這個動作和 ${alphabet[other.index]} 太接近，請再試一次。`);
+    return;
+  }
+  if (examples.length && sameLetterDistance > 1.0) {
+    showGesture(`未錄 ${letter}`, motions);
+    announce(`請再做一次 ${letter} 原本的手勢。`);
+    return;
+  }
+
+  if (!records[target]) records[target] = {examples};
+  examples.push(example);
+  lastCaptureIndex = target;
+  const saved = saveRecords();
+  showGesture(`已錄 ${letter}`, motions);
+  updateControls();
+  announce(saved ? `已錄下 ${letter} 的第 ${examples.length} 筆樣本。`
+    : '已錄下手勢，但此瀏覽器無法儲存，重新整理後會遺失。');
+}
+
+function useGesture(motion) {
+  const example = {motion, pose: peakPose};
   if (mode === 'train') {
-    if (match.distance < .23) {
-      announce(`這個動作和 ${alphabet[match.index]} 太接近，換個動作再試。`);
-      return;
-    }
-    samples.push(gesture);
-    const saved = saveSamples();
-    recordedPose = {label: `已錄 ${alphabet[samples.length - 1]}`, motions, until: performance.now() + 1300};
-    updateControls();
-    announce(saved ? `已錄下 ${alphabet[samples.length - 1]}。` : '已錄下手勢，但此瀏覽器無法儲存，重新整理後會遺失。');
+    recordGesture(example, peakMotions);
     return;
   }
-  if (match.distance > .68 || match.gap < .12) {
-    announce('手勢不夠明確，請再做一次。');
+  const match = matchGesture(example, records);
+  if (match.distance > match.radius || match.gap < .12) {
+    showGesture('未辨識', peakMotions);
+    announce('手勢不夠明確，可重做或到「訓練」補錄。');
     return;
   }
-  append(alphabet[match.index].toLowerCase());
-  announce(`輸入 ${alphabet[match.index]}。`);
+  const letter = alphabet[match.index];
+  append(letter.toLowerCase());
+  showGesture(`輸入 ${letter}`, peakMotions);
+  announce(`輸入 ${letter}。`);
 }
 
 function detectGesture(landmarks, time, aspect) {
-  if ((mode === 'train' && samples.length === alphabet.length) || (mode === 'use' && !samples.length)) {
+  const target = currentTarget();
+  const full = (records[target]?.examples.length ?? 0) >= maximumExamples;
+  if ((mode === 'train' && (target === alphabet.length || full)) || (mode === 'use' && !records.length)) {
     if (time >= messageUntil) {
-      status(mode === 'train' ? '訓練完成。切換到「使用」開始輸入。' : '先在「訓練」記錄至少一個字母。');
+      status(mode === 'use' ? '先在「訓練」記錄至少一個字母。'
+        : full ? '此字樣本已錄滿。'
+          : '訓練完成。切換到「使用」開始輸入。');
     }
     return [];
   }
@@ -240,6 +325,7 @@ function detectGesture(landmarks, time, aspect) {
   if (mask !== handMask) {
     tracking = undefined;
     peakMotions = [];
+    peakPose = null;
   }
   handMask = mask;
   if (!mask) {
@@ -253,13 +339,16 @@ function detectGesture(landmarks, time, aspect) {
   if (time >= messageUntil) {
     status(time >= tracking.ready ? '可以開始做手勢。' : '手指先維持自然姿勢。');
   }
-  if (mode === 'train' && tracking.peak && tracking.peak !== previousPeak) {
+  if (tracking.peak && tracking.peak !== previousPeak) {
     peakMotions = describeGesture(tracking.peak, landmarks, aspect);
+    peakPose = landmarks.flatMap((hand, index) =>
+      (hands[index] && handPose(hand, aspect)) || emptyPose);
   }
 
   if (detection.gesture) {
-    useGesture(detection.gesture, peakMotions);
+    useGesture(detection.gesture);
     peakMotions = [];
+    peakPose = null;
   }
   return tracking.peak ? peakMotions : [];
 }
@@ -268,9 +357,7 @@ function process(result, time) {
   const hands = handSlots(result);
   const motions = detectGesture(hands, time, preview.width / preview.height);
   drawHands(result.landmarks);
-  if (mode !== 'train') return;
-
-  renderTrainingInfo(hands, motions);
+  renderMediaPipe(hands, motions);
   const highlighted = motions.length ? motions : time < recordedPose?.until ? recordedPose.motions : [];
   drawLandmarks(context, hands, preview.width, preview.height, highlighted);
 }
@@ -306,14 +393,26 @@ function append(value) {
 $('cameraButton').onclick = () => (stream || cameraAttempt ? stop() : start());
 $('trainMode').onclick = () => chooseMode('train');
 $('useMode').onclick = () => chooseMode('use');
-$('undoTraining').onclick = () => {
-  samples.pop();
-  recordedPose = undefined;
-  renderTrainingInfo([], []);
-  const saved = saveSamples();
+$('trainingTarget').onchange = event => {
+  trainingTarget = event.target.value === '' ? -1 : Number(event.target.value);
   resetTracking();
   updateControls();
-  announce(saved ? `請重錄 ${alphabet[samples.length]}。` : '已移除上一字，但無法將變更儲存到瀏覽器。');
+};
+$('undoTraining').onclick = () => {
+  if (!canUndo()) return;
+  const removed = lastCaptureIndex;
+  if (!records[removed].examples.pop()) return;
+  if (!records[removed].examples.length) {
+    records.pop();
+    lastCaptureIndex = records.length - 1;
+    if (trainingTarget === removed) trainingTarget = -1;
+  } else {
+    trainingTarget = removed === defaultTarget() ? -1 : removed;
+  }
+  const saved = saveRecords();
+  resetTracking();
+  updateControls();
+  announce(saved ? `請重錄 ${alphabet[removed]}。` : '已移除上一筆，但無法儲存變更。');
 };
 $('space').onclick = () => append(' ');
 $('delete').onclick = () => append('');
