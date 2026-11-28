@@ -24,8 +24,40 @@ export const phraseSteps = Array.from(phrase, letter => {
   };
 });
 
-export function fitKeyboard(samples, wrists, width) {
-  // Fit two image-space axes using one averaged position per distinct letter.
+const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+const average = points => ({
+  x: mean(points.map(point => point.x)),
+  y: mean(points.map(point => point.y))
+});
+const homeColumns = [0, 1, 2, 3, 6, 7, 8, 9];
+
+export function alignHomeRow(fingertips, wrists, width) {
+  const center = average(fingertips);
+  const middle = mean(homeColumns);
+  const variance = homeColumns.reduce((sum, x) => sum + (x - middle) ** 2, 0);
+  const slope = axis => fingertips.reduce((sum, point, i) =>
+    sum + (point[axis] - center[axis]) * (homeColumns[i] - middle), 0) / variance;
+  const column = {x: slope('x'), y: slope('y')};
+  const pitch = Math.hypot(column.x, column.y);
+  if (column.x < pitch * .45 || pitch < width * .018 || pitch > width * .14) return null;
+
+  const origin = {x: center.x - middle * column.x, y: center.y - middle * column.y};
+  const residual = Math.sqrt(mean(fingertips.map((point, i) =>
+    (point.x - origin.x - column.x * homeColumns[i]) ** 2 +
+    (point.y - origin.y - column.y * homeColumns[i]) ** 2))) / pitch;
+  if (residual > .8) return null;
+
+  const wristCenter = average(wrists);
+  const across = {x: -column.y / pitch, y: column.x / pitch};
+  const palmSide = (wristCenter.x - center.x) * across.x + (wristCenter.y - center.y) * across.y;
+  if (Math.abs(palmSide) < pitch * .25) return null;
+  const scale = -Math.sign(palmSide) * pitch * .8;
+  const row = {x: across.x * scale, y: across.y * scale};
+  return {origin, column, row, pitch, wrists, homeResidual: residual};
+}
+
+export function fitKeyboard(samples, home) {
+  // Keep the resting finger alignment fixed. Use the typed letters to fit the other rows.
   const groups = new Map();
   for (const {step, point} of samples) {
     if (step.k === 'Space') continue;
@@ -33,39 +65,26 @@ export function fitKeyboard(samples, wrists, width) {
     group.taps.push(point);
     groups.set(step.k, group);
   }
-  const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
-  const points = Array.from(groups.values(), ({step, taps}) => ({
-    x: step.x,
-    y: step.y,
-    px: mean(taps.map(tap => tap.x)),
-    py: mean(taps.map(tap => tap.y))
-  }));
-  const center = Object.fromEntries(['x', 'y', 'px', 'py'].map(axis =>
-    [axis, mean(points.map(point => point[axis]))]));
-  const covariance = (a, b) => points.reduce((sum, point) =>
-    sum + (point[a] - center[a]) * (point[b] - center[b]), 0);
-  const xx = covariance('x', 'x'), xy = covariance('x', 'y'), yy = covariance('y', 'y');
-  const determinant = xx * yy - xy * xy;
-  if (!(determinant > 0)) throw Error('敲擊位置不足，請重新跟打整句。');
+  const points = Array.from(groups.values(), ({step, taps}) => {
+    const point = average(taps);
+    return {x: step.x, y: step.y, px: point.x, py: point.y};
+  });
+  const {origin, column, pitch} = home;
+  const variance = points.reduce((sum, point) => sum + point.y ** 2, 0);
+  if (!variance) throw Error('敲擊位置不足，請重新跟打整句。');
 
-  const axis = coordinate => {
-    const x = covariance('x', coordinate), y = covariance('y', coordinate);
-    return [(yy * x - xy * y) / determinant, (xx * y - xy * x) / determinant];
-  };
-  const [ux, vx] = axis('px'), [uy, vy] = axis('py');
-  const column = {x: ux, y: uy}, row = {x: vx, y: vy};
-  const pitch = Math.hypot(ux, uy), rowPitch = Math.hypot(vx, vy);
-  const origin = {
-    x: center.px - ux * center.x - vx * center.y,
-    y: center.py - uy * center.x - vy * center.y
-  };
+  const slope = axis => points.reduce((sum, point) =>
+    sum + point.y * (point['p' + axis] - origin[axis] - column[axis] * point.x), 0) / variance;
+  const row = {x: slope('x'), y: slope('y')};
+  const rowPitch = Math.hypot(row.x, row.y);
   const residual = Math.sqrt(mean(points.map(({x, y, px, py}) =>
-    (px - origin.x - ux * x - vx * y) ** 2 +
-    (py - origin.y - uy * x - vy * y) ** 2))) / pitch;
-  if (ux <= 0 || pitch < width * .018 || pitch > width * .14 ||
-      rowPitch < pitch * .25 || rowPitch > pitch * 1.65 ||
-      Math.abs(ux * vy - uy * vx) < pitch * rowPitch * .5 || residual > .65) {
-    throw Error('按鍵位置偏差太大，請確認鏡像及雙手位置後重新校正。');
+    (px - origin.x - column.x * x - row.x * y) ** 2 +
+    (py - origin.y - column.y * x - row.y * y) ** 2))) / pitch;
+  const sameDirection = row.x * home.row.x + row.y * home.row.y > 0;
+  const separation = Math.abs(column.x * row.y - column.y * row.x);
+  if (!sameDirection || rowPitch < pitch * .25 || rowPitch > pitch * 1.65 ||
+      separation < pitch * rowPitch * .5 || residual > .75) {
+    throw Error('敲擊與鍵盤位置偏差太大，請放穩雙手後再重新校正。');
   }
-  return {origin, column, row, pitch, wrists, residual};
+  return {...home, row, residual};
 }

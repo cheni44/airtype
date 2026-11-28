@@ -1,4 +1,4 @@
-import {fitKeyboard, keys, phrase, phraseSteps} from './keyboard.mjs';
+import {alignHomeRow, fitKeyboard, keys, phrase, phraseSteps} from './keyboard.mjs';
 
 const $=id=>document.getElementById(id);
 const video=$('video'), canvas=$('canvas'),ctx=canvas.getContext('2d'),text=$('text');
@@ -6,6 +6,7 @@ const version='0.10.21', base=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vis
 const modelURL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 let model,stream,active=false,running=false,starting=false,raf=0,lastVideo=-1,calibration=null,calJob=null,armAt=0,states=new Map(),shift=false,events=[],lastKey=null,frames=0,fps=0,fpsAt=0,diagnostics=[],audio,startAttempt;
 const tips=[4,8,12,16,20], mcp=[2,5,9,13,17], pip=[3,6,10,14,18];
+let handAlignedLayout = null, restingPose = null;
 const fingers = ['拇指', '食指', '中指', '無名指', '小指'];
 const connections = [[1,2],[2,3],[3,4],[5,6],[6,7],[7,8],[9,10],[10,11],[11,12],[13,14],[14,15],[15,16],[17,18],[18,19],[19,20]];
 const dot=(a,b)=>a.x*b.x+a.y*b.y, sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y}), add=(a,b)=>({x:a.x+b.x,y:a.y+b.y}),mul=(a,s)=>({x:a.x*s,y:a.y*s}),norm=a=>Math.hypot(a.x,a.y),unit=a=>mul(a,1/(norm(a)||1)),avg=a=>mul(a.reduce(add,{x:0,y:0}),1/a.length);
@@ -25,6 +26,8 @@ function pauseRecognition() {
 }
 function invalidate() {
   calibration = null;
+  handAlignedLayout = null;
+  restingPose = null;
   finishTraining();
 }
 
@@ -105,7 +108,7 @@ async function start(automatic = false) {
     $('stop').disabled = false;
     $('cal').disabled = false;
     $('cameraState').textContent = '已啟動';
-    status('雙手入鏡後，按「校正」。');
+    status('放穩雙手，讓指尖對應 ASDF、JKL;。');
     raf = requestAnimationFrame(loop);
   } catch (error) {
     if (!attempt.signal.aborted) {
@@ -157,7 +160,7 @@ function imagePoint(point) {
 
 function handsFrom(result) {
   const hands = result.landmarks.map(raw => ({p: raw.map(imagePoint)}));
-  const anchors = calJob ? calJob.wrists : calibration?.wrists;
+  const anchors = calJob ? calJob.layout?.wrists : calibration?.wrists;
   if (!anchors) {
     hands.sort((a, b) => a.p[0].x - b.p[0].x);
     hands.forEach((hand, id) => { hand.id = id; });
@@ -210,6 +213,7 @@ function showTrainingStep() {
 
 function finishTraining() {
   calJob = null;
+  restingPose = null;
   $('training').hidden = true;
   $('cal').textContent = '校正';
   $('arm').disabled = !active || !calibration;
@@ -223,16 +227,57 @@ function beginTraining() {
     return;
   }
   pauseRecognition();
-  calJob = {readyAt: null, wrists: null, samples: []};
+  restingPose = null;
+  calJob = {readyAt: null, layout: null, samples: []};
   $('cal').textContent = '取消校正';
   $('arm').disabled = true;
-  $('training').hidden = false;
-  $('trainingProgress').max = phraseSteps.length;
-  showTrainingStep();
-  status('雙手入鏡，等提示後敲第一個字。');
+  status('把雙手放在 ASDF、JKL; 的位置，維持不動。');
+}
+
+function settleHands(hands, time) {
+  if (hands.length !== 2) {
+    restingPose = null;
+    return null;
+  }
+  const fingertips = [
+    ...[20, 16, 12, 8].map(index => hands[0].p[index]),
+    ...[8, 12, 16, 20].map(index => hands[1].p[index])
+  ];
+  const wrists = hands.map(hand => hand.p[0]);
+  const layout = alignHomeRow(fingertips, wrists, canvas.width);
+  if (!layout) {
+    restingPose = null;
+    return null;
+  }
+
+  const points = [...fingertips, ...wrists];
+  const moved = restingPose && points.some((point, i) =>
+    norm(sub(point, restingPose.anchor[i])) > Math.max(4, layout.pitch * .24));
+  if (!restingPose || moved || time - restingPose.last > 400) {
+    restingPose = {anchor: points, total: points, start: time, last: time, frames: 1};
+    return null;
+  }
+  restingPose.total = restingPose.total.map((point, i) => add(point, points[i]));
+  restingPose.frames++;
+  restingPose.last = time;
+  if (time - restingPose.start < 550 || restingPose.frames < 4) return null;
+  const average = restingPose.total.map(point => mul(point, 1 / restingPose.frames));
+  restingPose = null;
+  return alignHomeRow(average.slice(0, 8), average.slice(8), canvas.width);
 }
 
 function train(hands, time) {
+  if (!calJob.layout) {
+    calJob.layout = settleHands(hands, time);
+    if (!calJob.layout) {
+      status(hands.length === 2 ? '把雙手放在 ASDF、JKL; 的位置，維持不動。' : '請讓雙手都入鏡。');
+      return;
+    }
+    handAlignedLayout = calJob.layout;
+    $('training').hidden = false;
+    $('trainingProgress').max = phraseSteps.length;
+    showTrainingStep();
+  }
   if (hands.length !== 2) {
     resetState();
     calJob.readyAt = null;
@@ -240,9 +285,8 @@ function train(hands, time) {
     return;
   }
   if (calJob.readyAt === null) {
-    calJob.wrists ??= hands.map(hand => hand.p[0]);
-    calJob.readyAt = time + 500;
-    status('手指先放鬆，準備敲擊。');
+    calJob.readyAt = time + 350;
+    status('鍵盤已對齊，準備敲擊。');
   }
   if (time < calJob.readyAt) return;
 
@@ -258,7 +302,7 @@ function train(hands, time) {
   }
   try {
     calibration = {
-      ...fitKeyboard(calJob.samples, calJob.wrists, canvas.width),
+      ...fitKeyboard(calJob.samples, calJob.layout),
       phrase,
       sampleCount: calJob.samples.length
     };
@@ -337,8 +381,8 @@ function detect(hands, time, step) {
   return trainingTap;
 }
 
-function drawKeys(layout, time, preview = false) {
-  const row = preview ? layout.row : rowVector(layout);
+function drawKeys(layout, time, target) {
+  const row = rowVector(layout);
   const screen = (x, y) => add(layout.origin, add(mul(layout.column, x), mul(row, y)));
   for (const key of keys) {
     const left = key.x - key.w / 2 + .035, right = key.x + key.w / 2 - .035;
@@ -351,13 +395,14 @@ function drawKeys(layout, time, preview = false) {
       else ctx.lineTo(point.x, point.y);
     });
     ctx.closePath();
-    ctx.fillStyle = lastKey?.k === key.k && time - lastKey.t < 230 ? '#187452' : '#1c3a34';
+    const highlighted = target === key.k || (lastKey?.k === key.k && time - lastKey.t < 230);
+    ctx.fillStyle = highlighted ? 'rgba(16, 119, 86, .80)' : 'rgba(16, 39, 36, .30)';
     ctx.fill();
-    ctx.strokeStyle = preview ? '#42665d' : '#80b6a7';
+    ctx.strokeStyle = highlighted ? '#ffe195' : '#b8e4d8';
     ctx.lineWidth = 1.4;
     ctx.stroke();
     const point = screen(key.x, key.y);
-    ctx.fillStyle = preview ? '#a8c9bf' : '#e7f9f3';
+    ctx.fillStyle = '#fff';
     ctx.font = `600 ${Math.max(11, layout.pitch * .35)}px system-ui`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -365,21 +410,56 @@ function drawKeys(layout, time, preview = false) {
   }
 }
 
+function handOutline(points) {
+  const sorted = points.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+  const chain = ordered => {
+    const side = [];
+    for (const point of ordered) {
+      while (side.length > 1) {
+        const edge = sub(side.at(-1), side.at(-2));
+        const next = sub(point, side.at(-1));
+        if (edge.x * next.y - edge.y * next.x > 0) break;
+        side.pop();
+      }
+      side.push(point);
+    }
+    return side.slice(0, -1);
+  };
+  return [...chain(sorted), ...chain(sorted.reverse())];
+}
+
+function drawHandVideo(hands) {
+  if (!hands.length) return;
+  ctx.save();
+  ctx.beginPath();
+  for (const hand of hands) {
+    const center = avg(hand.p);
+    const padding = Math.max(8, norm(sub(hand.p[5], hand.p[17])) * .24);
+    const outline = handOutline(hand.p).map(point =>
+      add(point, mul(unit(sub(point, center)), padding)));
+    if (outline.length < 3) continue;
+    ctx.moveTo(outline[0].x, outline[0].y);
+    for (const point of outline.slice(1)) ctx.lineTo(point.x, point.y);
+    ctx.closePath();
+  }
+  ctx.clip();
+  if ($('mirror').checked) {
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+}
+
 function draw(hands, time) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!calJob && $('overlay').checked) {
-    const pitch = Math.min(canvas.width / 14, canvas.height / 6);
-    const preview = {
-      origin: {x: canvas.width / 2 - 4.6 * pitch, y: canvas.height / 2},
-      column: {x: pitch, y: 0},
-      row: {x: 0, y: -pitch * .8},
-      pitch
-    };
-    drawKeys(calibration ?? preview, time, !calibration);
-  }
+  drawHandVideo(hands);
+  const layout = calJob?.layout ?? calibration ?? handAlignedLayout;
+  const target = calJob?.layout ? phraseSteps[calJob.samples.length].k : null;
+  if (layout && $('overlay').checked) drawKeys(layout, time, target);
   for (const hand of hands) {
-    ctx.strokeStyle = '#85e0bf';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(155, 245, 211, .75)';
+    ctx.lineWidth = 1.5;
     for (const [from, to] of connections) {
       ctx.beginPath();
       ctx.moveTo(hand.p[from].x, hand.p[from].y);
@@ -390,7 +470,7 @@ function draw(hands, time) {
       const point = hand.p[index];
       const down = states.get(hand.id * tips.length + finger)?.phase;
       ctx.beginPath();
-      ctx.arc(point.x, point.y, down ? 9 : 5, 0, 2 * Math.PI);
+      ctx.arc(point.x, point.y, down ? 8 : 3, 0, 2 * Math.PI);
       ctx.fillStyle = down ? '#ffe195' : '#ffb86d';
       ctx.fill();
     });
@@ -406,7 +486,7 @@ function loop(time) {
       if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
-        if (calibration || calJob) {
+        if (calibration || calJob || handAlignedLayout || restingPose) {
           invalidate();
           status('相機畫面尺寸已變更，請重新校正。');
         }
@@ -418,7 +498,12 @@ function loop(time) {
         fpsAt = time;
         frames = 0;
       }
-      if (calJob) train(hands, time);
+      if (calJob) {
+        train(hands, time);
+      } else if (!calibration && !handAlignedLayout) {
+        handAlignedLayout = settleHands(hands, time);
+        if (handAlignedLayout) status('鍵盤已對齊雙手。按「校正」開始逐字校正。');
+      }
       if (armAt) {
         if (time >= armAt) {
           armAt = 0;
