@@ -2,72 +2,9 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#eef3f0">
-  <title>AirType · 筆電練習</title>
-  <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./practice.css">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="refresh" content="0;url=./">
+  <title>AirType</title>
 </head>
-<body>
-  <main class="practice">
-    <header class="topbar">
-      <h1>AirType <span>筆電練習</span></h1>
-      <a class="action-link" href="./">回無紙鍵盤</a>
-    </header>
-    <div class="practice-grid">
-      <section class="exercise camera-card" aria-labelledby="cameraTitle">
-        <h2 id="cameraTitle">相機 <span id="hands">待啟動</span></h2>
-        <div class="stage practice-stage">
-          <video id="video" playsinline muted autoplay></video>
-          <div id="cameraPlaceholder" class="placeholder">雙手入鏡即可開始</div>
-        </div>
-        <div class="exercise-actions">
-          <button id="start" class="primary">啟動相機</button>
-          <button id="stop" disabled>停止相機</button>
-        </div>
-        <p>右手在預覽右側。雙手可以懸空或靠在腿上。</p>
-      </section>
-      <section class="exercise" aria-labelledby="trainingTitle">
-        <h2 id="trainingTitle">手勢練習 <span id="progressLabel">0 / 30</span></h2>
-        <div class="prompt" aria-live="polite">
-          <strong id="letter">W S X</strong>
-          <span id="instruction">左無名指 W S X，右中指 I K ,</span>
-        </div>
-        <progress id="progress" max="30" value="0" aria-label="訓練進度"></progress>
-        <div class="exercise-actions">
-          <button id="train" class="primary" disabled>訓練六鍵</button>
-          <button id="check" disabled>六鍵驗收</button>
-          <button id="move" disabled>移手測試</button>
-          <button id="skip" hidden>略過未辨識</button>
-          <button id="cancel" hidden>結束目前練習</button>
-        </div>
-        <p id="status" role="status">啟動相機後，每鍵跟著提示做五次。</p>
-      </section>
-      <section class="exercise" aria-labelledby="typingTitle">
-        <h2 id="typingTitle">相機跟打</h2>
-        <p>依序打 <b lang="en">ski six kiss swiss</b>，空格可點按鈕。</p>
-        <div class="exercise-actions">
-          <button id="type" class="primary" disabled>開始跟打</button>
-          <button id="space" disabled>空格</button>
-          <button id="back" disabled>刪除</button>
-        </div>
-        <dl class="results">
-          <div><dt>相機原判</dt><dd id="raw" lang="en">—</dd></div>
-          <div><dt>英文前文排序（練習詞）</dt><dd id="ranked" lang="en">—</dd></div>
-        </dl>
-        <div class="exercise-actions" id="candidates" aria-label="最後一字候選"></div>
-        <p id="cameraTime" aria-live="polite">跟打從開始到正確完成計時，包含更正。</p>
-      </section>
-      <section class="exercise" aria-labelledby="baselineTitle">
-        <h2 id="baselineTitle">實體鍵盤基準</h2>
-        <p>用筆電鍵盤跟打同一句 <b lang="en">ski six kiss swiss</b>。</p>
-        <button id="baseline">開始計時</button>
-        <label for="physical">實體鍵盤輸入</label>
-        <input id="physical" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" disabled>
-        <p id="physicalTime" aria-live="polite">比對兩種方式的完成時間。</p>
-      </section>
-    </div>
-  </main>
-  <script type="module" src="./practice.mjs"></script>
-</body>
+<body><a href="./">開啟 AirType</a></body>
 </html>
