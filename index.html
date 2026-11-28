@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#eef3f0">
   <title>AirType · 手勢輸入</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=20261128-2">
 </head>
 <body>
   <main class="app">
     <header class="topbar">
       <h1>AirType</h1>
       <div class="modes" role="group" aria-label="輸入模式">
-        <button id="trainMode" aria-pressed="true">訓練</button>
-        <button id="useMode" aria-pressed="false">使用</button>
+        <button id="trainMode" aria-pressed="true" disabled>訓練</button>
+        <button id="useMode" aria-pressed="false" disabled>使用</button>
       </div>
     </header>
 
@@ -24,7 +24,7 @@
           <canvas id="preview" aria-hidden="true"></canvas>
           <p id="placeholder">相機預覽</p>
         </div>
-        <button id="cameraButton">啟動相機</button>
+        <button id="cameraButton" disabled>啟動相機</button>
       </section>
 
       <section class="card training" id="training" aria-label="訓練">
@@ -46,8 +46,29 @@
         </div>
       </section>
     </div>
-    <p role="status" id="status">啟動相機即可開始。</p>
+    <div class="feedback">
+      <p role="status" id="status">正在載入 AirType…</p>
+      <a id="reload" href="./?v=20261128-2" hidden>重新載入新版</a>
+    </div>
+    <noscript>請在瀏覽器啟用 JavaScript 後重新載入。</noscript>
   </main>
-  <script type="module" src="./app.js"></script>
+  <script type="module">
+    const status = document.getElementById('status');
+    const reload = document.getElementById('reload');
+    const showLoadError = () => {
+      if (!document.getElementById('cameraButton').disabled) return;
+      status.textContent = 'AirType 尚未載入，請重新載入新版。';
+      reload.hidden = false;
+    };
+    const timer = setTimeout(showLoadError, 8000);
+    import('./app.js?v=20261128-2').then(() => {
+      clearTimeout(timer);
+      reload.hidden = true;
+    }).catch(error => {
+      clearTimeout(timer);
+      console.error('AirType startup failed', error);
+      showLoadError();
+    });
+  </script>
 </body>
 </html>

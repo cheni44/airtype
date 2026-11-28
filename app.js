@@ -1,5 +1,5 @@
-import {loadModel} from './hand-model.mjs';
-import {alphabet, matchGesture, palmCoordinates, trackGesture, vectorSize} from './gesture-motion.mjs';
+import {loadModel} from './hand-model.mjs?v=20261128-2';
+import {alphabet, matchGesture, palmCoordinates, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261128-2';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -100,7 +100,10 @@ async function start() {
   const attempt = new AbortController();
   cameraAttempt = attempt;
   updateControls();
-  status('正在啟動相機…');
+  status('正在等待相機權限…');
+  const timeout = setTimeout(() => {
+    if (cameraAttempt === attempt) stop('相機啟動逾時。請確認相機權限後再試一次。');
+  }, 30000);
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw Error('相機需要 HTTPS 或 localhost。');
     const feed = await navigator.mediaDevices.getUserMedia({
@@ -116,6 +119,7 @@ async function start() {
         if (stream === feed) stop('相機已中斷，請重新啟動。');
       }, {once: true});
     }
+    status('正在準備相機畫面…');
     video.srcObject = feed;
     await video.play();
     if (attempt.signal.aborted) return;
@@ -128,13 +132,25 @@ async function start() {
       }
       model = loaded;
     }
+    if (document.hidden) {
+      stop('相機已暫停。返回後可重新啟動。');
+      return;
+    }
     previousFrame = -1;
     cameraAttempt = null;
     resetTracking();
     updateControls();
     frame = requestAnimationFrame(loop);
   } catch (error) {
-    if (!attempt.signal.aborted) stop(`無法啟動相機。 ${error.message}`);
+    if (attempt.signal.aborted) return;
+    const message = {
+      NotAllowedError: '相機權限尚未開啟。請在瀏覽器允許相機後再試。',
+      NotFoundError: '找不到相機，請確認裝置已啟用相機。',
+      NotReadableError: '相機暫時無法使用，請關閉其他正在使用相機的程式後再試。'
+    }[error.name];
+    stop(message ?? `無法啟動相機。 ${error.message}`);
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -272,9 +288,11 @@ $('copy').onclick = async () => {
 };
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && (stream || cameraAttempt)) stop('相機已暫停。返回後可重新啟動。');
+  if (document.hidden && stream && !cameraAttempt) stop('相機已暫停。返回後可重新啟動。');
 });
 window.addEventListener('pagehide', () => {
   if (stream || cameraAttempt) stop();
 });
 updateControls();
+for (const id of ['trainMode', 'useMode', 'cameraButton']) $(id).disabled = false;
+status('啟動相機即可開始。');
