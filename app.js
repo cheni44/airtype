@@ -1,9 +1,8 @@
+import {loadModel} from './hand-model.mjs';
 import {alignHomeRow, fitKeyboard, keys, phrase, phraseSteps} from './keyboard.mjs';
 
 const $=id=>document.getElementById(id);
 const video=$('video'), canvas=$('canvas'),ctx=canvas.getContext('2d'),text=$('text');
-const version='0.10.21', base=`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${version}`;
-const modelURL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 let model,stream,active=false,running=false,starting=false,raf=0,lastVideo=-1,calibration=null,calJob=null,armAt=0,states=new Map(),shift=false,events=[],lastKey=null,frames=0,fps=0,fpsAt=0,diagnostics=[],audio,startAttempt;
 const tips=[4,8,12,16,20], mcp=[2,5,9,13,17], pip=[3,6,10,14,18];
 let handAlignedLayout = null, restingPose = null;
@@ -29,28 +28,6 @@ function invalidate() {
   handAlignedLayout = null;
   restingPose = null;
   finishTraining();
-}
-
-async function loadModel() {
-  const {FilesetResolver, HandLandmarker} = await import(`${base}/vision_bundle.mjs`);
-  const files = await FilesetResolver.forVisionTasks(`${base}/wasm`);
-  const options = {
-    baseOptions: {modelAssetPath: modelURL},
-    runningMode: 'VIDEO',
-    numHands: 2,
-    minHandDetectionConfidence: .45,
-    minHandPresenceConfidence: .45,
-    minTrackingConfidence: .45
-  };
-  try {
-    return await HandLandmarker.createFromOptions(files, {
-      ...options, baseOptions: {...options.baseOptions, delegate: 'GPU'}
-    });
-  } catch {
-    return HandLandmarker.createFromOptions(files, {
-      ...options, baseOptions: {...options.baseOptions, delegate: 'CPU'}
-    });
-  }
 }
 
 async function start(automatic = false) {
