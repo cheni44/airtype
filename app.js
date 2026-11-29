@@ -1,12 +1,12 @@
-import {trackPress} from './finger-press.mjs?v=20261129-5';
-import {fingerUI} from './finger-ui.mjs?v=20261129-5';
-import {article} from './article-ui.mjs?v=20261129-5';
-import {loadModel} from './hand-model.mjs?v=20261129-5';
-import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-5';
+import {trackPress} from './finger-press.mjs?v=20261129-6';
+import {fingerUI} from './finger-ui.mjs?v=20261129-6';
+import {article} from './article-ui.mjs?v=20261129-6';
+import {loadModel} from './hand-model.mjs?v=20261129-6';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-6';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-5';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-6';
 
-import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-5';
+import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-6';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
