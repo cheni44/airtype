@@ -1,10 +1,11 @@
-import {article} from './article-ui.mjs?v=20261129-1';
-import {loadModel} from './hand-model.mjs?v=20261129-1';
-import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-1';
+import {fingerUI} from './finger-ui.mjs?v=20261129-2';
+import {article} from './article-ui.mjs?v=20261129-2';
+import {loadModel} from './hand-model.mjs?v=20261129-2';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-2';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-1';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-2';
 
-import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-1';
+import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-2';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -19,7 +20,7 @@ const emptyHand = Array(vectorSize / 2).fill(0);
 const emptyPose = Array(poseSize / 2).fill(0);
 const records = readRecords();
 let scheme = new URLSearchParams(location.search).get('scheme');
-if (!['article','qwert'].includes(scheme)) scheme = 'custom';
+if (!['article','qwert','fingers'].includes(scheme)) scheme = 'custom';
 let mode = scheme !== 'custom' ? 'train' : defaultTarget() === alphabet.length ? 'use' : 'train';
 let trainingTarget = -1, lastCaptureIndex = records.length - 1;
 let model, stream, cameraAttempt, frame, previousFrame;
@@ -108,7 +109,8 @@ function updateControls() {
   $('qwertTraining').hidden = mode !== 'train' || !experimental;
   $('qwertLegend').hidden = !experimental;
   $('qwertLegend').closest('.camera').classList.toggle('qwert', experimental);
-  $('use').hidden = mode !== 'use';
+  $('use').hidden = mode !== 'use' && scheme !== 'fingers';
+  fingerUI.controls(scheme === 'fingers', mode === 'train');
   setText('drillProgress', `練習 ${drillIndex} / ${drill.length}`);
   setText('drillLetter', drill[drillIndex] ?? '✓');
   setText('drillHint', drill[drillIndex] ? '右手選組，左手在空中點一下再回位。'
@@ -138,6 +140,7 @@ function updateControls() {
 
 function resetTracking() {
   article.reset();
+  fingerUI.clear();
   tracking = undefined;
   handMask = 0;
   peakMotions = [];
@@ -434,12 +437,32 @@ function detectQwert(hands, time, aspect) {
   return tracking.peak ? peakMotions : [];
 }
 
+function detectFingers(hands,time,aspect) {
+  const local=hands.map(hand=>hand && palmCoordinates(hand,aspect));
+  const mask=local.reduce((bits,hand,i)=>hand?bits|(1<<i):bits,0);
+  if (mask!==handMask) tracking=undefined;
+  handMask=mask;
+  if (!mask) return [];
+  const detection=trackGesture(tracking,local.flatMap(hand=>hand??emptyHand),time);
+  tracking=detection.state;
+  if (detection.gesture) {
+    const motions=describeGesture(detection.gesture,hands,aspect);
+    fingerUI.tap(motions);
+    showGesture('敲擊',motions);
+  }
+  return tracking.peak ? describeGesture(tracking.peak,hands,aspect) : [];
+}
+
 function process(result, time) {
   const experimental = scheme === 'qwert';
   // The mirrored preview gives the user a consistent left/right position in this trial.
-  const hands = experimental ? result.landmarks.slice().sort((a, b) => b[0].x - a[0].x) : handSlots(result);
+  let hands = experimental ? result.landmarks.slice().sort((a, b) => b[0].x - a[0].x) : handSlots(result);
+  if (scheme==='fingers') {
+    const ordered=result.landmarks.slice().sort((a,b)=>b[0].x-a[0].x);
+    hands=ordered.length===2 ? ordered : ordered[0]?.[0].x>=.5 ? [ordered[0],null] : [null,ordered[0]];
+  }
   const aspect = preview.width / preview.height;
-  const motions = scheme === 'article' ? article.frame(hands,time,aspect) : experimental ? detectQwert(hands, time, aspect) : detectGesture(hands, time, aspect);
+  const motions = scheme==='fingers' ? detectFingers(hands,time,aspect) : scheme === 'article' ? article.frame(hands,time,aspect) : experimental ? detectQwert(hands, time, aspect) : detectGesture(hands, time, aspect);
   const group = experimental && selector?.ready ? selector.group : null;
   drawHands(result.landmarks);
   renderMediaPipe(hands, motions);
@@ -512,7 +535,7 @@ $('undoTraining').onclick = () => {
   updateControls();
   announce(saved ? `請重錄 ${alphabet[removed]}。` : '已移除上一筆，但無法儲存變更。');
 };
-$('space').onclick = () => append(' ');
+$('space').onclick = () => scheme==='fingers' ? fingerUI.finish() : append(' ');
 $('delete').onclick = () => append('');
 $('copy').onclick = async () => {
   try {
@@ -531,6 +554,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => {
   if (stream || cameraAttempt) stop();
 });
+fingerUI.init(append,announce);
 article.init(status,append);
 updateControls();
 for (const id of ['trainMode', 'useMode', 'cameraButton', 'scheme']) $(id).disabled = false;

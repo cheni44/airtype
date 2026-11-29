@@ -136,3 +136,10 @@ textarea {
 #articlePrompt { color: var(--green); font-weight: 650; overflow-wrap: anywhere; }
 #articleStats, #articleUse { font-size: 13px; }
 .output:has(#articleUse:not([hidden])) {grid-template-rows: auto minmax(32px,1fr) auto auto; overflow:auto;}
+.output:has(#fingerPanel:not([hidden])) {grid-template-rows:auto minmax(40px,1fr) auto auto;overflow:auto;}
+.output.finger-training {display:flex;flex-direction:column;justify-content:safe center;}
+.finger-training > label,.finger-training > textarea,.finger-training > .edit {display:none;}
+#fingerPanel {display:grid;gap:5px;font-size:13px;}
+#fingerTarget {font-size:22px;color:var(--green);}
+.finger-actions,#fingerChoices {display:flex;flex-wrap:wrap;gap:4px;}
+#fingerChoices span {background:#e6f2ec;padding:2px 8px;border-radius:5px;}
