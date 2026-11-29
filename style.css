@@ -143,3 +143,12 @@ textarea {
 #fingerTarget {font-size:22px;color:var(--green);}
 .finger-actions,#fingerChoices {display:flex;flex-wrap:wrap;gap:4px;}
 #fingerChoices span {background:#e6f2ec;padding:2px 8px;border-radius:5px;}
+
+#fingerHints { display:grid; gap:3px; }
+#keyLetters { color:var(--green); }
+#sentenceChoices button { text-align:left; }
+#sentenceEmpty { color:var(--muted); }
+@media (max-height:800px) {
+  .output:has(#fingerPanel:not([hidden]) #fingerHints:not([hidden])) { grid-template-rows:auto minmax(40px,1fr) minmax(0,2fr) auto; }
+  .output:has(#fingerPanel:not([hidden]) #fingerHints:not([hidden])) #fingerPanel { overflow:auto; align-content:start; }
+}

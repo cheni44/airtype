@@ -1,12 +1,12 @@
-import {trackPress} from './finger-press.mjs?v=20261129-6';
-import {fingerUI} from './finger-ui.mjs?v=20261129-6';
-import {article} from './article-ui.mjs?v=20261129-6';
-import {loadModel} from './hand-model.mjs?v=20261129-6';
-import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-6';
+import {trackPress} from './finger-press.mjs?v=20261129-7';
+import {fingerUI} from './finger-ui.mjs?v=20261129-7';
+import {article} from './article-ui.mjs?v=20261129-7';
+import {loadModel} from './hand-model.mjs?v=20261129-7';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-7';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-6';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-7';
 
-import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-6';
+import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-7';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -20,9 +20,11 @@ const maximumExamples = 6;
 const emptyHand = Array(vectorSize / 2).fill(0);
 const emptyPose = Array(poseSize / 2).fill(0);
 const records = readRecords();
-let scheme = new URLSearchParams(location.search).get('scheme');
+const params = new URLSearchParams(location.search);
+let scheme = params.get('scheme');
 if (!['article','qwert','fingers'].includes(scheme)) scheme = 'custom';
 let mode = scheme !== 'custom' ? 'train' : defaultTarget() === alphabet.length ? 'use' : 'train';
+if (scheme === 'fingers' && params.get('mode') === 'use') mode = 'use';
 let trainingTarget = -1, lastCaptureIndex = records.length - 1;
 let model, stream, cameraAttempt, frame, previousFrame;
 let tracking, handMask = 0, messageUntil = 0;
@@ -532,7 +534,7 @@ $('undoTraining').onclick = () => {
   announce(saved ? `請重錄 ${alphabet[removed]}。` : '已移除上一筆，但無法儲存變更。');
 };
 $('space').onclick = () => scheme==='fingers' ? fingerUI.space() : append(' ');
-$('delete').onclick = () => append('');
+$('delete').onclick = () => { append(''); if (scheme==='fingers') fingerUI.renderHints(); };
 $('copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(text.value);

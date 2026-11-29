@@ -1,8 +1,25 @@
+import {sentenceCorpus,sentenceHints} from './sentence-hints.mjs?v=20261129-7';
 import {groups,names,signature,candidates,classify,digits,digitOptions} from './finger-words-model.mjs?v=20261129-4';
 const $=id=>document.getElementById(id);
 const targets=['good','good2','123','food','book','room7','time','desk','water','play'];
 let entries=[], train=true, targetIndex=0, correct=0, hits=0, trials=0, done=false;
-let insert, show;
+let insert, show, lastKey='', corpus;
+function renderHints() {
+  const panel=$('fingerHints'), container=$('sentenceChoices');
+  panel.hidden=train;
+  if (train || $('fingerPanel').hidden) return;
+  $('keyLetters').textContent=lastKey || '等待按鍵';
+  container.replaceChildren();
+  const text=$('text'), start=text.selectionStart, end=text.selectionEnd;
+  const before=text.value.slice(0,start);
+  for (const hint of sentenceHints(before,entries,corpus)) {
+    button(container,hint.sentence,()=>{
+      text.setRangeText(hint.suffix,start,end,'end');
+      clear();show('已採用候選句');
+    });
+  }
+  $('sentenceEmpty').hidden=container.childElementCount>0;
+}
 const target=()=>targets[targetIndex%targets.length];
 const optionsLabel=id=>groups[id].toUpperCase()+' / '+digits[id];
 function joinChoices(left,right) {
@@ -31,6 +48,7 @@ function button(container,label,action) {
   el.textContent=label; el.onclick=action; container.append(el);
 }
 function render() {
+  renderHints();
   $('fingerTarget').textContent=train?'試打　'+target()+' ␣':'英數混合輸入';
   $('fingerSequence').textContent=entries.length?entries.map(e=>e.digit??e.ids.map(optionsLabel).join('／')).join(' → '):'手指輕壓輸入；要指定數字，點該次敲擊的數字候選。拇指按下送出首選並加空格。';
   $('fingerStats').textContent='本輪 '+trials+' 次 · 指序完全正確 '+correct+' · 正解進前三 '+hits;
@@ -73,12 +91,17 @@ function commit(value,withSpace) {
 let selected=null;
 function space() {
   if (done) return;
+  lastKey='拇指 · Space';
   if (entries.length) commit(selected??suggestions()[0],true);
-  else if (!train) {insert(' ');show('已輸入 Space');}
+  else if (!train) {insert(' ');renderHints();show('已輸入 Space');}
 }
 export const fingerUI={
   init(append,status) {
     insert=append; show=status;
+    const passage=$('articleSource');
+    const loadCorpus=()=>{corpus=sentenceCorpus(passage.value);};
+    loadCorpus();passage.addEventListener('input',loadCorpus);
+    for (const event of ['input','select','keyup','click']) $('text').addEventListener(event,renderHints);
     function lookup() {
       const word=$('fingerLookup').value.toLowerCase();
       if (/^[a-z0-9 ]+$/.test(word) && /[0-9 ]/.test(word)) {
@@ -96,16 +119,18 @@ export const fingerUI={
     $('fingerRetry').onclick=clear;
   },
   controls(active,training) {
+    if (train!==training || !active) lastKey='';
     train=training; $('fingerPanel').hidden=!active;
     $('use').classList.toggle('finger-training',active&&train);
     render();
   },
-  clear, space,
+  clear, space, renderHints,
   tap(motions) {
     const ids=classify(motions);
     if (!ids.length||done) return;
     if (ids[0]===-1) {space();return;}
     selected=null;
+    lastKey=ids.map(i=>names[i]+' · '+[...groups[i].toUpperCase()].join(' ')).join(' ／ ');
     entries.push({ids});render();
     show('按下 '+ids.map(i=>names[i]+' '+optionsLabel(i)).join('／'));
   }
