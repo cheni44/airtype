@@ -1,11 +1,12 @@
-import {fingerUI} from './finger-ui.mjs?v=20261129-3';
-import {article} from './article-ui.mjs?v=20261129-3';
-import {loadModel} from './hand-model.mjs?v=20261129-3';
-import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-3';
+import {trackPress} from './finger-press.mjs?v=20261129-4';
+import {fingerUI} from './finger-ui.mjs?v=20261129-4';
+import {article} from './article-ui.mjs?v=20261129-4';
+import {loadModel} from './hand-model.mjs?v=20261129-4';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-4';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-3';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-4';
 
-import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-3';
+import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-4';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -439,18 +440,13 @@ function detectQwert(hands, time, aspect) {
 
 function detectFingers(hands,time,aspect) {
   const local=hands.map(hand=>hand && palmCoordinates(hand,aspect));
-  const mask=local.reduce((bits,hand,i)=>hand?bits|(1<<i):bits,0);
-  if (mask!==handMask) tracking=undefined;
-  handMask=mask;
-  if (!mask) return [];
-  const detection=trackGesture(tracking,local.flatMap(hand=>hand??emptyHand),time);
-  tracking=detection.state;
-  if (detection.gesture) {
-    const motions=describeGesture(detection.gesture,hands,aspect);
+  tracking=trackPress(tracking,local,time);
+  const motions=describeGesture(tracking.motion,hands,aspect);
+  if (motions.length) {
     fingerUI.tap(motions);
-    showGesture('敲擊',motions);
+    showGesture('按下',motions);
   }
-  return tracking.peak ? describeGesture(tracking.peak,hands,aspect) : [];
+  return motions;
 }
 
 function process(result, time) {

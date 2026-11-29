@@ -1,82 +1,80 @@
-import {groups,names,signature,candidates,classify,digits,digitOptions} from './finger-words-model.mjs?v=20261129-3';
+import {groups,names,signature,candidates,classify,digits,digitOptions} from './finger-words-model.mjs?v=20261129-4';
 const $=id=>document.getElementById(id);
-const targets=['good','food','book','time','word','quick','open','desk','water','play'];
-let taps=[], results=null, train=true, targetIndex=0, correct=0, hits=0, trials=0;
+const targets=['good','good2','123','food','book','room7','time','desk','water','play'];
+let entries=[], train=true, targetIndex=0, correct=0, hits=0, trials=0, done=false;
 let insert, show;
-let numeric=false, practiceIndex=0, pendingDigits=[];
-const exercise='1234567890 ';
-function optionsLabel(id) {return groups[id].toUpperCase()+' / '+digits[id];}
-function digitRender() {
-  const key=exercise[practiceIndex];
-  $('fingerTarget').textContent=train?'試打　'+(key===' '?'Space':key):'數字輸入';
-  $('fingerSequence').textContent='左手 小指 1 · 無名指 2 · 中指 3 · 食指 4/5　｜　右手 食指 6/7 · 中指 8 · 無名指 9 · 小指 0　｜　雙手拇指 Space';
-  $('fingerChoices').replaceChildren();
-  for (const digit of pendingDigits) {
-    const button=document.createElement('button');
-    button.textContent=digit; button.onclick=()=>acceptDigit(digit);
-    $('fingerChoices').append(button);
-  }
-  for (const id of ['fingerStats','fingerFinish','fingerBack','fingerNext']) $(id).hidden=true;
-}
-function acceptDigit(key) {
-  pendingDigits=[];
-  if (train) {
-    const expected=exercise[practiceIndex];
-    const answered=key===expected;
-    if (answered) practiceIndex=(practiceIndex+1)%exercise.length;
-    $('fingerReport').textContent=answered?'正確 · '+(key===' '?'Space':key):'收到 '+(key===' '?'Space':key)+'，請再試一次。';
-  } else {
-    insert(key); $('fingerReport').textContent='已輸入 '+(key===' '?'Space':key);
-  }
-  render();
-}
-function space() {
-  if (numeric) {
-    if (pendingDigits.length) {show('先選定數字，再輸入空格。');return;}
-    acceptDigit(' ');return;
-  }
-  if (results!==null) {show(train?'可以進入下一詞。':'請選候選詞，選定後會加上空格。');return;}
-  if (taps.length) finish();
-  else if (!train) {insert(' ');show('已輸入 Space');}
-}
 const target=()=>targets[targetIndex%targets.length];
-const labels=options=>options.map(i=>names[i]+' '+optionsLabel(i)).join('／');
+const optionsLabel=id=>groups[id].toUpperCase()+' / '+digits[id];
+function joinChoices(left,right) {
+  return left.flatMap(prefix=>right.map(suffix=>prefix+suffix)).slice(0,3);
+}
+function suggestions() {
+  let list=[''], numeric=[''], run=[];
+  function flush() {
+    if (!run.length) return;
+    const words=candidates(run).slice(0,3);
+    let numbers=[''];
+    for (const ids of run) numbers=joinChoices(numbers,digitOptions(ids));
+    list=joinChoices(list,words.length?words:numbers);
+    run=[];
+  }
+  for (const entry of entries) {
+    numeric=joinChoices(numeric,entry.digit?[entry.digit]:digitOptions(entry.ids));
+    if (entry.digit) {flush();list=list.map(prefix=>prefix+entry.digit);}
+    else run.push(entry.ids);
+  }
+  flush();
+  return [...new Set([...list,...numeric])];
+}
+function button(container,label,action) {
+  const el=document.createElement('button');
+  el.textContent=label; el.onclick=action; container.append(el);
+}
 function render() {
-  if (numeric) {digitRender();return;}
-  $('fingerFinish').hidden=$('fingerBack').hidden=false;
-  $('fingerTarget').textContent=train?'試打　'+target():'自由輸入';
-  $('fingerSequence').textContent=taps.length?taps.map(options=>options.map(i=>groups[i].toUpperCase()).join('/')).join(' → '):'雙手自然並排，點一下再回位。左／右拇指 = Space，可結束單字。';
-  $('fingerStats').textContent='本輪 '+trials+' 詞 · 指序完全正確 '+correct+' · 正解進前三 '+hits;
+  $('fingerTarget').textContent=train?'試打　'+target()+' ␣':'英數混合輸入';
+  $('fingerSequence').textContent=entries.length?entries.map(e=>e.digit??e.ids.map(optionsLabel).join('／')).join(' → '):'手指輕壓輸入；要指定數字，點該次敲擊的數字候選。拇指按下送出首選並加空格。';
+  $('fingerStats').textContent='本輪 '+trials+' 次 · 指序完全正確 '+correct+' · 正解進前三 '+hits;
   $('fingerStats').hidden=!train;
-  $('fingerNext').hidden=!train || results===null;
-  $('fingerFinish').disabled=!taps.length || results!==null;
-  $('fingerBack').disabled=!taps.length || results!==null;
+  $('fingerNext').hidden=!train||!done;
+  $('fingerBack').disabled=!entries.length||done;
+  $('fingerFinish').disabled=!entries.length||done;
+  const choices=$('fingerChoices'), numbers=$('fingerDigits');
+  choices.replaceChildren();numbers.replaceChildren();
+  if (!entries.length||done) return;
+  const list=suggestions();
+  for (const value of list) button(choices,value,()=>commit(value,false));
+  const last=entries.at(-1);
+  if (!last.digit) for (const digit of digitOptions(last.ids)) {
+    button(numbers,'數字 '+digit,()=>{selected=null;last.digit=digit;render();});
+  }
 }
 function clear() {
-  taps=[]; results=null; pendingDigits=[];
-  $('fingerChoices').replaceChildren();
+  entries=[];done=false;selected=null;
   $('fingerReport').textContent='';
   render();
 }
-function finish() {
-  if (!taps.length || results!==null) return;
-  results=candidates(taps);
-  let report='相機指序符合 '+results.length+' 詞';
+function commit(value,withSpace) {
   if (train) {
-    const ideal=signature(target()), baseline=candidates(ideal.map(i=>[i]));
-    const exact=ideal.length===taps.length && ideal.every((id,i)=>taps[i][0]===id);
-    trials++; correct+=Number(exact); hits+=Number(results.slice(0,3).includes(target()));
-    const rank=baseline.indexOf(target())+1;
-    report+=' · 理想指序 '+baseline.length+' 詞，正解第 '+rank+' 名 · '+(exact?'指序正確':'預期 '+ideal.map(i=>groups[i].toUpperCase()).join(' → '));
+    const ideal=signature(target()), exact=entries.length===ideal.length&&entries.every((entry,i)=>entry.ids[0]===ideal[i]);
+    const list=suggestions();
+    if (!withSpace) {
+      $('fingerReport').textContent='已選 '+value+'，按拇指完成。';
+      selected=value;return;
+    }
+    correct+=Number(exact);hits+=Number(list.slice(0,3).includes(target()));trials++;done=true;
+    $('fingerReport').textContent=(exact?'指序正確':'指序有差異')+' · 輸出 '+value+' ␣ · '+(value===target()?'命中目標':'目標 '+target());
+    render();
+  } else {
+    insert(value+(withSpace?' ':''));
+    clear();
+    show('已輸入 '+value+(withSpace?' ␣':''));
   }
-  $('fingerReport').textContent=report;
-  for (const word of results.slice(0,3)) {
-    const el=document.createElement(train?'span':'button');
-    el.textContent=word;
-    if (!train) el.onclick=()=>{insert(word+' ');clear();show('已輸入 '+word);};
-    $('fingerChoices').append(el);
-  }
-  render();
+}
+let selected=null;
+function space() {
+  if (done) return;
+  if (entries.length) commit(selected??suggestions()[0],true);
+  else if (!train) {insert(' ');show('已輸入 Space');}
 }
 export const fingerUI={
   init(append,status) {
@@ -91,11 +89,9 @@ export const fingerUI={
       const rank=list.indexOf(word)+1;
       $('fingerIdeal').textContent=code.map(i=>names[i]).join(' → ')+' · '+list.length+' 詞 · 前三 '+(list.slice(0,3).join('、')||'無')+' · '+(rank?'目標排名 '+rank:'目標未收錄');
     }
-    $('fingerRange').onchange=()=>{numeric=$('fingerRange').value==='digits';clear();};
-    $('fingerLookup').oninput=lookup;
-    lookup();
-    $('fingerFinish').onclick=finish;
-    $('fingerBack').onclick=()=>{taps.pop();render();};
+    $('fingerLookup').oninput=lookup;lookup();
+    $('fingerFinish').onclick=space;
+    $('fingerBack').onclick=()=>{selected=null;entries.pop();render();};
     $('fingerNext').onclick=()=>{targetIndex++;clear();};
     $('fingerRetry').onclick=clear;
   },
@@ -107,19 +103,10 @@ export const fingerUI={
   clear, space,
   tap(motions) {
     const ids=classify(motions);
-    if (!ids.length) return;
+    if (!ids.length||done) return;
     if (ids[0]===-1) {space();return;}
-    if (numeric) {
-      if (pendingDigits.length) return;
-      const choices=digitOptions(ids);
-      if (choices.length===1) acceptDigit(choices[0]);
-      else {
-        pendingDigits=choices;
-        $('fingerReport').textContent=labels(ids)+' · 請點選數字';render();
-      }
-      return;
-    }
-    if (results!==null) return;
-    taps.push(ids); render(); show(labels(ids));
+    selected=null;
+    entries.push({ids});render();
+    show('按下 '+ids.map(i=>names[i]+' '+optionsLabel(i)).join('／'));
   }
 };
