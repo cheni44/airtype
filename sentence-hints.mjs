@@ -45,7 +45,7 @@ export function sentenceHints(before, entries, corpus) {
       if (!currentSentence) suffix=suffix.charAt(0).toUpperCase()+suffix.slice(1);
       const sentence=currentSentence+suffix;
       const exact=entries.length>0 && entries.length===tail.length;
-      ranked.push({suffix,sentence, score:overlap*10+Number(exact)*3});
+      ranked.push({suffix,sentence, matchedWord:overlap && exact ? tail : null, score:overlap*10+Number(exact)*3});
     }
   }
   const seen=new Set();

@@ -1,4 +1,4 @@
-import {sentenceCorpus,sentenceHints} from './sentence-hints.mjs?v=20261129-7';
+import {sentenceCorpus,sentenceHints} from './sentence-hints.mjs?v=20261129-8';
 import {groups,names,signature,candidates,classify,digits,digitOptions} from './finger-words-model.mjs?v=20261129-4';
 const $=id=>document.getElementById(id);
 const targets=['good','good2','123','food','book','room7','time','desk','water','play'];
@@ -9,6 +9,7 @@ function renderHints() {
   panel.hidden=train;
   if (train || $('fingerPanel').hidden) return;
   $('keyLetters').textContent=lastKey || '等待按鍵';
+  $('cameraKey').textContent='最近一次敲擊　'+$('keyLetters').textContent;
   container.replaceChildren();
   const text=$('text'), start=text.selectionStart, end=text.selectionEnd;
   const before=text.value.slice(0,start);
@@ -29,7 +30,13 @@ function suggestions() {
   let list=[''], numeric=[''], run=[];
   function flush() {
     if (!run.length) return;
-    const words=candidates(run).slice(0,3);
+    let words=candidates(run);
+    if (!train && run.length===entries.length) {
+      const text=$('text'), before=text.value.slice(0,text.selectionStart);
+      const preferred=sentenceHints(before,entries,corpus).map(h=>h.matchedWord).filter(w=>words.includes(w));
+      words=[...new Set([...preferred,...words])];
+    }
+    words=words.slice(0,3);
     let numbers=[''];
     for (const ids of run) numbers=joinChoices(numbers,digitOptions(ids));
     list=joinChoices(list,words.length?words:numbers);
@@ -89,9 +96,9 @@ function commit(value,withSpace) {
   }
 }
 let selected=null;
-function space() {
+function space(fromThumb=false) {
   if (done) return;
-  lastKey='拇指 · Space';
+  lastKey=fromThumb===true?'拇指 · Space':'畫面按鈕 · Space';
   if (entries.length) commit(selected??suggestions()[0],true);
   else if (!train) {insert(' ');renderHints();show('已輸入 Space');}
 }
@@ -101,7 +108,7 @@ export const fingerUI={
     const passage=$('articleSource');
     const loadCorpus=()=>{corpus=sentenceCorpus(passage.value);};
     loadCorpus();passage.addEventListener('input',loadCorpus);
-    for (const event of ['input','select','keyup','click']) $('text').addEventListener(event,renderHints);
+    for (const event of ['input','select','keyup','click']) $('text').addEventListener(event,()=>{if (!train && !$('fingerPanel').hidden) render();});
     function lookup() {
       const word=$('fingerLookup').value.toLowerCase();
       if (/^[a-z0-9 ]+$/.test(word) && /[0-9 ]/.test(word)) {
@@ -120,15 +127,19 @@ export const fingerUI={
   },
   controls(active,training) {
     if (train!==training || !active) lastKey='';
+    $('cameraKey').hidden=!active || training;
     train=training; $('fingerPanel').hidden=!active;
     $('use').classList.toggle('finger-training',active&&train);
     render();
   },
-  clear, space, renderHints,
+  clear, space, refresh:render,
   tap(motions) {
     const ids=classify(motions);
-    if (!ids.length||done) return;
-    if (ids[0]===-1) {space();return;}
+    if (done) return;
+    if (!ids.length) {
+      lastKey='拇指與其他手指同時動作，未輸入';renderHints();return;
+    }
+    if (ids[0]===-1) {space(true);return;}
     selected=null;
     lastKey=ids.map(i=>names[i]+' · '+[...groups[i].toUpperCase()].join(' ')).join(' ／ ');
     entries.push({ids});render();

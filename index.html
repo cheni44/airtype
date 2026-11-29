@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#eef3f0">
   <title>AirType · 手勢輸入</title>
-  <link rel="stylesheet" href="./style.css?v=20261129-7">
+  <link rel="stylesheet" href="./style.css?v=20261129-8">
 </head>
 <body>
   <main class="app">
@@ -32,6 +32,7 @@
         </div>
         <div class="hand-info">
           <p id="trackingInfo">MediaPipe · 等待相機</p>
+          <p id="cameraKey" hidden></p>
           <p id="gestureInfo" hidden></p>
         </div>
         <div id="qwertLegend" class="qwert-legend" hidden>
@@ -85,7 +86,7 @@
         <div id="fingerPanel" hidden>
           <strong id="fingerTarget"></strong>
           <div id="fingerHints" hidden>
-            <p>本次按鍵　<strong id="keyLetters" aria-live="polite"></strong></p>
+            <p>最近一次敲擊　<strong id="keyLetters" aria-live="polite"></strong></p>
             <p>候選句</p><div id="sentenceChoices" class="finger-actions"></div>
             <p id="sentenceEmpty">等待符合前文與指序的句子</p>
           </div>
@@ -111,7 +112,7 @@
     </div>
     <div class="feedback">
       <p role="status" id="status">正在載入 AirType…</p>
-      <a id="reload" href="./?v=20261129-7" hidden>重新載入新版</a>
+      <a id="reload" href="./?v=20261129-8" hidden>重新載入新版</a>
     </div>
     <noscript>請在瀏覽器啟用 JavaScript 後重新載入。</noscript>
   </main>
@@ -124,7 +125,7 @@
       reload.hidden = false;
     };
     const timer = setTimeout(showLoadError, 8000);
-    import('./app.js?v=20261129-7').then(() => {
+    import('./app.js?v=20261129-8').then(() => {
       clearTimeout(timer);
       reload.hidden = true;
     }).catch(error => {

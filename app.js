@@ -1,12 +1,12 @@
-import {trackPress} from './finger-press.mjs?v=20261129-7';
-import {fingerUI} from './finger-ui.mjs?v=20261129-7';
-import {article} from './article-ui.mjs?v=20261129-7';
-import {loadModel} from './hand-model.mjs?v=20261129-7';
-import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-7';
+import {trackPress} from './finger-press.mjs?v=20261129-8';
+import {fingerUI} from './finger-ui.mjs?v=20261129-8';
+import {article} from './article-ui.mjs?v=20261129-8';
+import {loadModel} from './hand-model.mjs?v=20261129-8';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-8';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-7';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-8';
 
-import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-7';
+import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-8';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -277,7 +277,7 @@ function drawHands(hands) {
 function renderMediaPipe(hands, motions) {
   const count = hands.filter(Boolean).length;
   setText('trackingInfo', `MediaPipe · ${count} 隻手 · ${count * 21} 個關節點`);
-  const latest = motions.length ? {label: scheme === 'fingers' ? '按住' : '偵測中', motions}
+  const latest = motions.length ? {label: scheme === 'fingers' ? '目前按住' : '偵測中', motions}
     : scheme === 'fingers' ? null : recordedPose;
   $('gestureInfo').hidden = !latest?.motions.length;
   if (!latest?.motions.length) return;
@@ -534,7 +534,7 @@ $('undoTraining').onclick = () => {
   announce(saved ? `請重錄 ${alphabet[removed]}。` : '已移除上一筆，但無法儲存變更。');
 };
 $('space').onclick = () => scheme==='fingers' ? fingerUI.space() : append(' ');
-$('delete').onclick = () => { append(''); if (scheme==='fingers') fingerUI.renderHints(); };
+$('delete').onclick = () => { append(''); if (scheme==='fingers') fingerUI.refresh(); };
 $('copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(text.value);
