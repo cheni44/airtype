@@ -1,7 +1,9 @@
 import {words} from './finger-words.mjs';
 export const groups = ['qaz','wsx','edc','rfvtgb','yhnujm','ik','ol','p'];
 export const names = ['左小指','左無名指','左中指','左食指','右食指','右中指','右無名指','右小指'];
-export const signature = word => [...word].map(c => groups.findIndex(group => group.includes(c)));
+export const digits = ['1','2','3','45','67','8','9','0'];
+export const digitOptions = ids => [...new Set(ids.flatMap(i=>[...digits[i]]))];
+export const signature = word => [...word].map(c => c===' ' ? -1 : groups.findIndex((group,i) => (group+digits[i]).includes(c)));
 const byLength = new Map();
 for (const word of words) {
   if (!byLength.has(word.length)) byLength.set(word.length,[]);

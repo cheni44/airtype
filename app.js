@@ -1,11 +1,11 @@
-import {fingerUI} from './finger-ui.mjs?v=20261129-2';
-import {article} from './article-ui.mjs?v=20261129-2';
-import {loadModel} from './hand-model.mjs?v=20261129-2';
-import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-2';
+import {fingerUI} from './finger-ui.mjs?v=20261129-3';
+import {article} from './article-ui.mjs?v=20261129-3';
+import {loadModel} from './hand-model.mjs?v=20261129-3';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-3';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-2';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-3';
 
-import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-2';
+import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-3';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -535,7 +535,7 @@ $('undoTraining').onclick = () => {
   updateControls();
   announce(saved ? `請重錄 ${alphabet[removed]}。` : '已移除上一筆，但無法儲存變更。');
 };
-$('space').onclick = () => scheme==='fingers' ? fingerUI.finish() : append(' ');
+$('space').onclick = () => scheme==='fingers' ? fingerUI.space() : append(' ');
 $('delete').onclick = () => append('');
 $('copy').onclick = async () => {
   try {
