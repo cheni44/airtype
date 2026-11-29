@@ -1,13 +1,13 @@
-import {trackNumber} from './digit-pose.mjs?v=20261129-9';
-import {trackPress} from './finger-press.mjs?v=20261129-9';
-import {fingerUI} from './finger-ui.mjs?v=20261129-9';
-import {article} from './article-ui.mjs?v=20261129-9';
-import {loadModel} from './hand-model.mjs?v=20261129-9';
-import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-9';
+import {trackNumber} from './digit-pose.mjs?v=20261129-10';
+import {trackPress} from './finger-press.mjs?v=20261129-10';
+import {fingerUI} from './finger-ui.mjs?v=20261129-10';
+import {article} from './article-ui.mjs?v=20261129-10';
+import {loadModel} from './hand-model.mjs?v=20261129-10';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-10';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-9';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-10';
 
-import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-9';
+import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-10';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -445,12 +445,8 @@ function detectQwert(hands, time, aspect) {
 
 function detectFingers(hands,time,aspect) {
   numberPose=trackNumber(numberPose,hands,time,aspect);
-  if (numberPose.active) {
-    tracking=undefined;
-    if (numberPose.digit!==null) fingerUI.number(numberPose.digit);
-    return [];
-  }
-  const local=hands.map(hand=>hand && palmCoordinates(hand,aspect));
+  if (numberPose.digit!==null) fingerUI.number(numberPose.digit);
+  const local=hands.map((hand,i)=>hand && !numberPose.raised[i] ? palmCoordinates(hand,aspect) : null);
   tracking=trackPress(tracking,local,time);
   const motions=describeGesture(tracking.motion,hands,aspect);
   if (motions.length) {

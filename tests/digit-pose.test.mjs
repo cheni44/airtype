@@ -33,3 +33,12 @@ test('counted digits 0–9 are independent of side and emitted once per presenta
     assert.deepEqual(events,[String(n),String(n)]);
   }
 });
+
+test('gradual changes in typing height do not switch a resting hand to digits',()=>{
+  let state;
+  for (let frame=0;frame<240;frame++) {
+    const y=.7-.0006*frame;
+    state=trackNumber(state,[hand(4,y),hand(4)],frame*33,1);
+    assert.equal(state.active,false);
+  }
+});

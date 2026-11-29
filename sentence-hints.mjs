@@ -36,7 +36,7 @@ export function sentenceHints(before, entries, corpus) {
       if (!word.startsWith(fragment.toLowerCase())) continue;
       const tail=word.slice(fragment.length);
       const code=signature(tail);
-      if (!entries.every((e,j)=>e.digit ? tail[j]===e.digit : e.ids.includes(code[j]))) continue;
+      if (!entries.every((e,j)=>(e.digit || e.letter) ? tail[j]===(e.digit || e.letter) : e.ids.includes(code[j]))) continue;
       let overlap=0;
       while (overlap<i && overlap<context.length && words[i-overlap-1]===context.at(-overlap-1)) overlap++;
       if (context.length && !overlap || !context.length && i!==0) continue;

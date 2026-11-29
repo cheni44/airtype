@@ -1,5 +1,5 @@
-import {sentenceCorpus,sentenceHints} from './sentence-hints.mjs?v=20261129-9';
-import {groups,names,signature,candidates,classify} from './finger-words-model.mjs?v=20261129-9';
+import {sentenceCorpus,sentenceHints} from './sentence-hints.mjs?v=20261129-10';
+import {groups,names,signature,candidates,classify} from './finger-words-model.mjs?v=20261129-10';
 const $=id=>document.getElementById(id);
 const targets=['good','good2','123','food','book','room7','time','desk','water','play'];
 let entries=[], train=true, targetIndex=0, correct=0, hits=0, trials=0, done=false;
@@ -30,7 +30,8 @@ function suggestions() {
   let list=[''], run=[];
   function flush() {
     if (!run.length) return;
-    let words=candidates(run);
+    let words=run.every(e=>e.letter) ? [run.map(e=>e.letter).join('')]
+      : candidates(run.map(e=>e.ids)).filter(word=>run.every((e,i)=>!e.letter || e.letter===word[i]));
     if (!train && run.length===entries.length) {
       const text=$('text'), before=text.value.slice(0,text.selectionStart);
       const preferred=sentenceHints(before,entries,corpus).map(h=>h.matchedWord).filter(w=>words.includes(w));
@@ -42,27 +43,41 @@ function suggestions() {
   }
   for (const entry of entries) {
     if (entry.digit) {flush();list=list.map(prefix=>prefix+entry.digit);}
-    else run.push(entry.ids);
+    else run.push(entry);
   }
   flush();
   return list;
 }
 function button(container,label,action) {
   const el=document.createElement('button');
-  el.textContent=label; el.onclick=action; container.append(el);
+  el.textContent=label; el.onclick=action; container.append(el); return el;
 }
 function render() {
   renderHints();
   $('fingerTarget').textContent=train?'試打　'+target()+' ␣':'英數混合輸入';
-  $('fingerSequence').textContent=entries.length?entries.map(e=>e.digit??e.ids.map(optionsLabel).join('／')).join(' → '):'輕壓手指輸入字母，拇指送出首選並加空格。';
+  $('fingerSequence').textContent=entries.length?entries.map(e=>e.digit??e.letter??e.ids.map(optionsLabel).join('／')).join(' → '):'輕壓手指後可直接選字母，也可連敲猜詞。拇指送出首選並加空格。';
   $('fingerStats').textContent='本輪 '+trials+' 次 · 指序完全正確 '+correct+' · 正解進前三 '+hits;
   $('fingerStats').hidden=!train;
   $('fingerNext').hidden=!train||!done;
   $('fingerBack').disabled=!entries.length||done;
   $('fingerFinish').disabled=!entries.length||done;
   const choices=$('fingerChoices');
+  const letters=$('letterChoices');
+  letters.replaceChildren();
   choices.replaceChildren();
   if (!entries.length||done) return;
+  const last=entries.at(-1);
+  if (last.ids) {
+    for (const letter of last.ids.flatMap(id=>[...groups[id]])) {
+      const option=button(letters,letter.toUpperCase(),()=>{
+        selected=null;last.letter=letter;
+        if (!train && entries.every(e=>e.letter || e.digit)) {
+          commit(entries.map(e=>e.letter??e.digit).join(''),false);
+        } else render();
+      });
+      option.setAttribute('aria-pressed',String(last.letter===letter));
+    }
+  }
   const list=suggestions();
   for (const value of list) button(choices,value,()=>commit(value,false));
   if (!list.length) choices.textContent='尚無符合的詞，可繼續輸入或撤回。';

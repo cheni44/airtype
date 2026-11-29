@@ -27,6 +27,7 @@ export function trackNumber(previous,hands,time,aspect) {
   const state=previous??{rest:[null,null],raised:[false,false],key:null,since:time,locked:false};
   state.digit=null;
   if (time-state.last>220) {state.key=null;state.since=time;}
+  const elapsed=Math.min(100,time-(state.last??time));
   state.last=time;
   const counts=[];
   hands.forEach((hand,i)=>{
@@ -41,7 +42,7 @@ export function trackNumber(previous,hands,time,aspect) {
     const lift=(state.rest[i]-y)/width;
     state.raised[i]=lift>(state.raised[i] ? .30 : .65);
     if (state.raised[i]) counts.push(countFingers(hand,aspect));
-    else if (lift<0) state.rest[i]=y;
+    else state.rest[i]+=(y-state.rest[i])*(1-Math.exp(-elapsed/650));
   });
   state.active=counts.length>0;
   if (!state.active) {state.key=null;state.locked=false;return state;}

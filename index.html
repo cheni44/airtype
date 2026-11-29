@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#eef3f0">
   <title>AirType · 手勢輸入</title>
-  <link rel="stylesheet" href="./style.css?v=20261129-9">
+  <link rel="stylesheet" href="./style.css?v=20261129-10">
 </head>
 <body>
   <main class="app">
@@ -90,6 +90,7 @@
             <p>候選句</p><div id="sentenceChoices" class="finger-actions"></div>
             <p id="sentenceEmpty">等待符合前文與指序的句子</p>
           </div>
+          <div id="letterChoices" class="finger-actions" role="group" aria-label="選取本次字母"></div>
           <p id="fingerSequence" aria-live="polite"></p>
           <div class="finger-actions"><button id="fingerFinish">Space</button><button id="fingerBack">撤回一下</button><button id="fingerRetry">重試</button><button id="fingerNext">下一詞</button></div>
           <details><summary>怎麼比數字？</summary>先讓手在打字位置入鏡，再抬起一手或雙手，維持半秒。只計算抬起的手：1–9 用伸出的手指總數，0 用單手握拳。每次比完放回原位，再比下一個數字。</details>
@@ -112,7 +113,7 @@
     </div>
     <div class="feedback">
       <p role="status" id="status">正在載入 AirType…</p>
-      <a id="reload" href="./?v=20261129-9" hidden>重新載入新版</a>
+      <a id="reload" href="./?v=20261129-10" hidden>重新載入新版</a>
     </div>
     <noscript>請在瀏覽器啟用 JavaScript 後重新載入。</noscript>
   </main>
@@ -125,7 +126,7 @@
       reload.hidden = false;
     };
     const timer = setTimeout(showLoadError, 8000);
-    import('./app.js?v=20261129-9').then(() => {
+    import('./app.js?v=20261129-10').then(() => {
       clearTimeout(timer);
       reload.hidden = true;
     }).catch(error => {
