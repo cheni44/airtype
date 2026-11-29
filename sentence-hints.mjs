@@ -1,4 +1,4 @@
-import {signature} from './finger-words-model.mjs?v=20261129-7';
+import {signature} from './finger-words-model.mjs?v=20261129-9';
 
 // Small local phrase corpus. A user's practice passage supplies additional sequences.
 const examples = `This is a book. This is a good idea. This is my first time.

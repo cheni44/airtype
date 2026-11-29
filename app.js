@@ -1,12 +1,13 @@
-import {trackPress} from './finger-press.mjs?v=20261129-8';
-import {fingerUI} from './finger-ui.mjs?v=20261129-8';
-import {article} from './article-ui.mjs?v=20261129-8';
-import {loadModel} from './hand-model.mjs?v=20261129-8';
-import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-8';
+import {trackNumber} from './digit-pose.mjs?v=20261129-9';
+import {trackPress} from './finger-press.mjs?v=20261129-9';
+import {fingerUI} from './finger-ui.mjs?v=20261129-9';
+import {article} from './article-ui.mjs?v=20261129-9';
+import {loadModel} from './hand-model.mjs?v=20261129-9';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-9';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-8';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-9';
 
-import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-8';
+import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-9';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -27,7 +28,7 @@ let mode = scheme !== 'custom' ? 'train' : defaultTarget() === alphabet.length ?
 if (scheme === 'fingers' && params.get('mode') === 'use') mode = 'use';
 let trainingTarget = -1, lastCaptureIndex = records.length - 1;
 let model, stream, cameraAttempt, frame, previousFrame;
-let tracking, handMask = 0, messageUntil = 0;
+let numberPose, tracking, handMask = 0, messageUntil = 0;
 let peakMotions = [], peakPose = null, recordedPose;
 let selector, tapGroup, drillIndex = 0;
 
@@ -143,6 +144,7 @@ function updateControls() {
 
 function resetTracking() {
   article.reset();
+  numberPose=undefined;
   fingerUI.clear();
   tracking = undefined;
   handMask = 0;
@@ -442,6 +444,12 @@ function detectQwert(hands, time, aspect) {
 }
 
 function detectFingers(hands,time,aspect) {
+  numberPose=trackNumber(numberPose,hands,time,aspect);
+  if (numberPose.active) {
+    tracking=undefined;
+    if (numberPose.digit!==null) fingerUI.number(numberPose.digit);
+    return [];
+  }
   const local=hands.map(hand=>hand && palmCoordinates(hand,aspect));
   tracking=trackPress(tracking,local,time);
   const motions=describeGesture(tracking.motion,hands,aspect);

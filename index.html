@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#eef3f0">
   <title>AirType · 手勢輸入</title>
-  <link rel="stylesheet" href="./style.css?v=20261129-8">
+  <link rel="stylesheet" href="./style.css?v=20261129-9">
 </head>
 <body>
   <main class="app">
@@ -92,7 +92,7 @@
           </div>
           <p id="fingerSequence" aria-live="polite"></p>
           <div class="finger-actions"><button id="fingerFinish">Space</button><button id="fingerBack">撤回一下</button><button id="fingerRetry">重試</button><button id="fingerNext">下一詞</button></div>
-          <div id="fingerDigits" class="finger-actions" aria-label="本次數字候選"></div>
+          <details><summary>怎麼比數字？</summary>先讓手在打字位置入鏡，再抬起一手或雙手，維持半秒。只計算抬起的手：1–9 用伸出的手指總數，0 用單手握拳。每次比完放回原位，再比下一個數字。</details>
           <div id="fingerChoices" aria-label="英數候選"></div>
           <p id="fingerReport" aria-live="polite"></p><p id="fingerStats"></p>
           <details><summary>查理想指序（免相機）</summary><label>英數與空格 <input id="fingerLookup" value="good" maxlength="40" autocapitalize="off" spellcheck="false"></label><p id="fingerIdeal"></p></details>
@@ -112,7 +112,7 @@
     </div>
     <div class="feedback">
       <p role="status" id="status">正在載入 AirType…</p>
-      <a id="reload" href="./?v=20261129-8" hidden>重新載入新版</a>
+      <a id="reload" href="./?v=20261129-9" hidden>重新載入新版</a>
     </div>
     <noscript>請在瀏覽器啟用 JavaScript 後重新載入。</noscript>
   </main>
@@ -125,7 +125,7 @@
       reload.hidden = false;
     };
     const timer = setTimeout(showLoadError, 8000);
-    import('./app.js?v=20261129-8').then(() => {
+    import('./app.js?v=20261129-9').then(() => {
       clearTimeout(timer);
       reload.hidden = true;
     }).catch(error => {

@@ -1,5 +1,5 @@
-import {sentenceCorpus,sentenceHints} from './sentence-hints.mjs?v=20261129-8';
-import {groups,names,signature,candidates,classify,digits,digitOptions} from './finger-words-model.mjs?v=20261129-4';
+import {sentenceCorpus,sentenceHints} from './sentence-hints.mjs?v=20261129-9';
+import {groups,names,signature,candidates,classify} from './finger-words-model.mjs?v=20261129-9';
 const $=id=>document.getElementById(id);
 const targets=['good','good2','123','food','book','room7','time','desk','water','play'];
 let entries=[], train=true, targetIndex=0, correct=0, hits=0, trials=0, done=false;
@@ -22,12 +22,12 @@ function renderHints() {
   $('sentenceEmpty').hidden=container.childElementCount>0;
 }
 const target=()=>targets[targetIndex%targets.length];
-const optionsLabel=id=>groups[id].toUpperCase()+' / '+digits[id];
+const optionsLabel=id=>groups[id].toUpperCase();
 function joinChoices(left,right) {
   return left.flatMap(prefix=>right.map(suffix=>prefix+suffix)).slice(0,3);
 }
 function suggestions() {
-  let list=[''], numeric=[''], run=[];
+  let list=[''], run=[];
   function flush() {
     if (!run.length) return;
     let words=candidates(run);
@@ -37,18 +37,15 @@ function suggestions() {
       words=[...new Set([...preferred,...words])];
     }
     words=words.slice(0,3);
-    let numbers=[''];
-    for (const ids of run) numbers=joinChoices(numbers,digitOptions(ids));
-    list=joinChoices(list,words.length?words:numbers);
+    list=joinChoices(list,words);
     run=[];
   }
   for (const entry of entries) {
-    numeric=joinChoices(numeric,entry.digit?[entry.digit]:digitOptions(entry.ids));
     if (entry.digit) {flush();list=list.map(prefix=>prefix+entry.digit);}
     else run.push(entry.ids);
   }
   flush();
-  return [...new Set([...list,...numeric])];
+  return list;
 }
 function button(container,label,action) {
   const el=document.createElement('button');
@@ -57,21 +54,18 @@ function button(container,label,action) {
 function render() {
   renderHints();
   $('fingerTarget').textContent=train?'試打　'+target()+' ␣':'英數混合輸入';
-  $('fingerSequence').textContent=entries.length?entries.map(e=>e.digit??e.ids.map(optionsLabel).join('／')).join(' → '):'手指輕壓輸入；要指定數字，點該次敲擊的數字候選。拇指按下送出首選並加空格。';
+  $('fingerSequence').textContent=entries.length?entries.map(e=>e.digit??e.ids.map(optionsLabel).join('／')).join(' → '):'輕壓手指輸入字母，拇指送出首選並加空格。';
   $('fingerStats').textContent='本輪 '+trials+' 次 · 指序完全正確 '+correct+' · 正解進前三 '+hits;
   $('fingerStats').hidden=!train;
   $('fingerNext').hidden=!train||!done;
   $('fingerBack').disabled=!entries.length||done;
   $('fingerFinish').disabled=!entries.length||done;
-  const choices=$('fingerChoices'), numbers=$('fingerDigits');
-  choices.replaceChildren();numbers.replaceChildren();
+  const choices=$('fingerChoices');
+  choices.replaceChildren();
   if (!entries.length||done) return;
   const list=suggestions();
   for (const value of list) button(choices,value,()=>commit(value,false));
-  const last=entries.at(-1);
-  if (!last.digit) for (const digit of digitOptions(last.ids)) {
-    button(numbers,'數字 '+digit,()=>{selected=null;last.digit=digit;render();});
-  }
+  if (!list.length) choices.textContent='尚無符合的詞，可繼續輸入或撤回。';
 }
 function clear() {
   entries=[];done=false;selected=null;
@@ -80,7 +74,7 @@ function clear() {
 }
 function commit(value,withSpace) {
   if (train) {
-    const ideal=signature(target()), exact=entries.length===ideal.length&&entries.every((entry,i)=>entry.ids[0]===ideal[i]);
+    const ideal=signature(target()), exact=entries.length===ideal.length&&entries.every((entry,i)=>entry.digit ? entry.digit===target()[i] : entry.ids[0]===ideal[i]);
     const list=suggestions();
     if (!withSpace) {
       $('fingerReport').textContent='已選 '+value+'，按拇指完成。';
@@ -99,7 +93,11 @@ let selected=null;
 function space(fromThumb=false) {
   if (done) return;
   lastKey=fromThumb===true?'拇指 · Space':'畫面按鈕 · Space';
-  if (entries.length) commit(selected??suggestions()[0],true);
+  if (entries.length) {
+    const value=selected??suggestions()[0];
+    if (value!==undefined) commit(value,true);
+    else show('尚無符合的詞，可繼續輸入或撤回。');
+  }
   else if (!train) {insert(' ');renderHints();show('已輸入 Space');}
 }
 export const fingerUI={
@@ -112,7 +110,7 @@ export const fingerUI={
     function lookup() {
       const word=$('fingerLookup').value.toLowerCase();
       if (/^[a-z0-9 ]+$/.test(word) && /[0-9 ]/.test(word)) {
-        $('fingerIdeal').textContent=signature(word).map((id,i)=>id===-1?'Space · 任一拇指':word[i].toUpperCase()+' · '+names[id]+'（'+optionsLabel(id)+'）').join(' → ');return;
+        $('fingerIdeal').textContent=signature(word).map((id,i)=>/[0-9]/.test(word[i])?word[i]+' · '+(word[i]==='0'?'舉手握拳':'伸出 '+word[i]+' 指'):id===-1?'Space · 任一拇指':word[i].toUpperCase()+' · '+names[id]+'（'+optionsLabel(id)+'）').join(' → ');return;
       }
       if (!/^[a-z]+$/.test(word)) { $('fingerIdeal').textContent='請輸入英文字母、數字或空格。';return; }
       const code=signature(word), list=candidates(code.map(i=>[i]));
@@ -133,6 +131,12 @@ export const fingerUI={
     render();
   },
   clear, space, refresh:render,
+  number(digit) {
+    if (done) return;
+    selected=null;
+    entries.push({digit});
+    lastKey='手勢數字 '+digit;render();show(lastKey);
+  },
   tap(motions) {
     const ids=classify(motions);
     if (done) return;
