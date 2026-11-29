@@ -1,9 +1,10 @@
-import {loadModel} from './hand-model.mjs?v=20261128-5';
-import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261128-5';
+import {article} from './article-ui.mjs?v=20261129-1';
+import {loadModel} from './hand-model.mjs?v=20261129-1';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-1';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261128-5';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-1';
 
-import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261128-5';
+import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-1';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -17,8 +18,9 @@ const maximumExamples = 6;
 const emptyHand = Array(vectorSize / 2).fill(0);
 const emptyPose = Array(poseSize / 2).fill(0);
 const records = readRecords();
-let scheme = new URLSearchParams(location.search).get('scheme') === 'qwert' ? 'qwert' : 'custom';
-let mode = scheme === 'qwert' ? 'train' : defaultTarget() === alphabet.length ? 'use' : 'train';
+let scheme = new URLSearchParams(location.search).get('scheme');
+if (!['article','qwert'].includes(scheme)) scheme = 'custom';
+let mode = scheme !== 'custom' ? 'train' : defaultTarget() === alphabet.length ? 'use' : 'train';
 let trainingTarget = -1, lastCaptureIndex = records.length - 1;
 let model, stream, cameraAttempt, frame, previousFrame;
 let tracking, handMask = 0, messageUntil = 0;
@@ -101,7 +103,8 @@ function announce(value) {
 function updateControls() {
   const experimental = scheme === 'qwert';
   $('scheme').value = scheme;
-  $('training').hidden = mode !== 'train' || experimental;
+  $('training').hidden = mode !== 'train' || scheme !== 'custom';
+  article.controls(scheme, mode, Boolean(stream));
   $('qwertTraining').hidden = mode !== 'train' || !experimental;
   $('qwertLegend').hidden = !experimental;
   $('qwertLegend').closest('.camera').classList.toggle('qwert', experimental);
@@ -134,6 +137,7 @@ function updateControls() {
 }
 
 function resetTracking() {
+  article.reset();
   tracking = undefined;
   handMask = 0;
   peakMotions = [];
@@ -435,7 +439,7 @@ function process(result, time) {
   // The mirrored preview gives the user a consistent left/right position in this trial.
   const hands = experimental ? result.landmarks.slice().sort((a, b) => b[0].x - a[0].x) : handSlots(result);
   const aspect = preview.width / preview.height;
-  const motions = experimental ? detectQwert(hands, time, aspect) : detectGesture(hands, time, aspect);
+  const motions = scheme === 'article' ? article.frame(hands,time,aspect) : experimental ? detectQwert(hands, time, aspect) : detectGesture(hands, time, aspect);
   const group = experimental && selector?.ready ? selector.group : null;
   drawHands(result.landmarks);
   renderMediaPipe(hands, motions);
@@ -527,6 +531,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => {
   if (stream || cameraAttempt) stop();
 });
+article.init(status,append);
 updateControls();
 for (const id of ['trainMode', 'useMode', 'cameraButton', 'scheme']) $(id).disabled = false;
 status('啟動相機即可開始。');

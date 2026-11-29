@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#eef3f0">
   <title>AirType · 手勢輸入</title>
-  <link rel="stylesheet" href="./style.css?v=20261128-5">
+  <link rel="stylesheet" href="./style.css?v=20261129-1">
 </head>
 <body>
   <main class="app">
@@ -13,6 +13,7 @@
       <h1>AirType</h1>
       <div class="modes" role="group" aria-label="輸入模式">
         <select id="scheme" aria-label="手勢輸入方式" disabled>
+          <option value="article">文章跟打</option>
           <option value="custom">自訂手勢</option>
           <option value="qwert">QWERT 試驗</option>
         </select>
@@ -70,9 +71,22 @@
         <button id="restartDrill">重新練習</button>
       </section>
 
+      <section class="card article" id="articlePanel" hidden aria-label="文章跟打">
+        <label id="articleLabel" for="articleSource">跟打文章 · 英文字母與空格</label>
+        <textarea id="articleSource" aria-label="練習文章">This is a book. It is on my desk.</textarea>
+        <p id="articlePrompt"></p>
+        <p id="articleStats"></p>
+        <div class="training-actions"><button id="articleRecord">開始錄句</button><button id="articleCancel" hidden>放棄重錄</button></div>
+      </section>
       <section class="card output" id="use" aria-label="使用" hidden>
         <label for="text">輸入文字</label>
         <textarea id="text" spellcheck="false" autocapitalize="off" placeholder="已訓練的手勢會在這裡輸出文字。"></textarea>
+        <div id="articleUse" hidden>
+          <button id="articleSpeak">開始輸入一句</button>
+          <label><input type="checkbox" id="articleContext" checked> 使用字母前後關係</label>
+          <details><summary>測試新句子</summary><input id="articleReference" aria-label="測試原文" placeholder="輸入原文，比較字元錯誤率"><button id="articleFinish" hidden>完成修正並計速</button><p id="articleScore"></p></details>
+          <p id="articleResult" aria-live="polite"></p>
+        </div>
         <div class="edit">
           <button id="space">空格</button>
           <button id="delete">刪除</button>
@@ -82,7 +96,7 @@
     </div>
     <div class="feedback">
       <p role="status" id="status">正在載入 AirType…</p>
-      <a id="reload" href="./?v=20261128-5" hidden>重新載入新版</a>
+      <a id="reload" href="./?v=20261129-1" hidden>重新載入新版</a>
     </div>
     <noscript>請在瀏覽器啟用 JavaScript 後重新載入。</noscript>
   </main>
@@ -95,7 +109,7 @@
       reload.hidden = false;
     };
     const timer = setTimeout(showLoadError, 8000);
-    import('./app.js?v=20261128-5').then(() => {
+    import('./app.js?v=20261129-1').then(() => {
       clearTimeout(timer);
       reload.hidden = true;
     }).catch(error => {

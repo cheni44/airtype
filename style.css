@@ -132,3 +132,7 @@ textarea {
   #scheme { width: 94px; font-size: 12px; padding-inline: 4px; }
   .modes button { min-width: 45px; padding-inline: 5px; }
 }
+.article { grid-template-rows: auto minmax(38px,1fr) auto auto auto; overflow: auto; }
+#articlePrompt { color: var(--green); font-weight: 650; overflow-wrap: anywhere; }
+#articleStats, #articleUse { font-size: 13px; }
+.output:has(#articleUse:not([hidden])) {grid-template-rows: auto minmax(32px,1fr) auto auto; overflow:auto;}
