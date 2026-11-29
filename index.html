@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#eef3f0">
   <title>AirType · 手勢輸入</title>
-  <link rel="stylesheet" href="./style.css?v=20261129-4">
+  <link rel="stylesheet" href="./style.css?v=20261129-5">
 </head>
 <body>
   <main class="app">
@@ -106,7 +106,7 @@
     </div>
     <div class="feedback">
       <p role="status" id="status">正在載入 AirType…</p>
-      <a id="reload" href="./?v=20261129-4" hidden>重新載入新版</a>
+      <a id="reload" href="./?v=20261129-5" hidden>重新載入新版</a>
     </div>
     <noscript>請在瀏覽器啟用 JavaScript 後重新載入。</noscript>
   </main>
@@ -119,7 +119,7 @@
       reload.hidden = false;
     };
     const timer = setTimeout(showLoadError, 8000);
-    import('./app.js?v=20261129-4').then(() => {
+    import('./app.js?v=20261129-5').then(() => {
       clearTimeout(timer);
       reload.hidden = true;
     }).catch(error => {

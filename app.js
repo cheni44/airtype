@@ -1,12 +1,12 @@
-import {trackPress} from './finger-press.mjs?v=20261129-4';
-import {fingerUI} from './finger-ui.mjs?v=20261129-4';
-import {article} from './article-ui.mjs?v=20261129-4';
-import {loadModel} from './hand-model.mjs?v=20261129-4';
-import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-4';
+import {trackPress} from './finger-press.mjs?v=20261129-5';
+import {fingerUI} from './finger-ui.mjs?v=20261129-5';
+import {article} from './article-ui.mjs?v=20261129-5';
+import {loadModel} from './hand-model.mjs?v=20261129-5';
+import {alphabet, gestureDistance, handPose, matchGesture, palmCoordinates, poseSize, trackGesture, vectorSize} from './gesture-motion.mjs?v=20261129-5';
 
-import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-4';
+import {describeGesture, drawLandmarks} from './training-overlay.mjs?v=20261129-5';
 
-import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-4';
+import {chooseRightGroup, drill, leftKey, settleRightGroup} from './qwert-code.mjs?v=20261129-5';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -275,7 +275,8 @@ function drawHands(hands) {
 function renderMediaPipe(hands, motions) {
   const count = hands.filter(Boolean).length;
   setText('trackingInfo', `MediaPipe · ${count} 隻手 · ${count * 21} 個關節點`);
-  const latest = motions.length ? {label: '偵測中', motions} : recordedPose;
+  const latest = motions.length ? {label: scheme === 'fingers' ? '按住' : '偵測中', motions}
+    : scheme === 'fingers' ? null : recordedPose;
   $('gestureInfo').hidden = !latest?.motions.length;
   if (!latest?.motions.length) return;
   const descriptions = latest.motions.map(({name, tip, angleName, joint, angle}) =>
@@ -444,9 +445,8 @@ function detectFingers(hands,time,aspect) {
   const motions=describeGesture(tracking.motion,hands,aspect);
   if (motions.length) {
     fingerUI.tap(motions);
-    showGesture('按下',motions);
   }
-  return motions;
+  return describeGesture(tracking.heldMotion,hands,aspect);
 }
 
 function process(result, time) {
